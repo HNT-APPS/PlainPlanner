@@ -37,6 +37,8 @@ Plain Planner nie jest jeszcze w katalogu wtyczek.
    - **Dopiero je określasz.** Przejdź od razu do **Rozpisz rok**: wtyczka rozpisze pozostałe miesiące roku (w grudniu cały następny rok), więc już teraz możesz przydzielać im to, co chcesz zrobić w tym roku, np. zaplanować wakacje albo zarezerwować loty i hotel. Rutyny dopiszesz później, gdy je poznasz.
 5. **Rozpocznij dzień** (uruchamia się też przy starcie Obsidiana i po zmianie daty): w nowym miesiącu odznacza rutynę miesięczną, w nowym roku roczną i przypomina, jeśli bieżący miesiąc nie ma jeszcze rozpisanych rutyn. Przy starcie otwiera też **Przegląd zaległych dni**, w którym decydujesz, co zrobić z niewykonanymi zadaniami (można to wyłączyć w ustawieniach).
 
+**Jak z tego korzystać na co dzień.** Na bieżąco prowadzisz aktualny miesiąc: zadania są w nim rozpisane na konkretne dni, a Ty nimi zarządzasz, czyli odhaczasz, przenosisz i zmieniasz. Kolejne miesiące służą do czegoś innego. Gdy uświadomisz sobie, że coś trzeba będzie zrobić w przyszłości, i mniej więcej wiesz kiedy (albo kiedy chcesz sobie o tym przypomnieć, żeby później ustalić szczegóły), wrzuć to do bloku BEZ DATY tamtego miesiąca. Dlatego warto rozpisać rok: masz pod ręką wszystkie miesiące i od razu widzisz w nich święta. Gdy taki miesiąc nadejdzie, przeglądasz, co było na niego zaplanowane i co zostało niewykonane z poprzedniego (pomaga w tym **Przegląd zaległych dni**), i decydujesz, co zrobisz i kiedy, a co przesuniesz dalej. Tej decyzji nie da się dobrze zautomatyzować, dlatego zostaje w Twoich rękach.
+
 Nic nie trafia do planu bez komendy: to Ty decydujesz, kiedy rozpisać miesiąc i jego rutyny. **Cofnij ostatnie rozpisanie** wycofuje ostatnią komendę.
 
 ## Notatka z planem

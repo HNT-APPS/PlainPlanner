@@ -37,6 +37,8 @@ Plain Planner is not in the community plugin list yet.
    - **You are still working them out.** Go straight to **Fill in the year**: it writes out the remaining months of the year (in December, the whole next year), so you can already give the months the things you want to do this year, such as planning the holidays or booking flights and a hotel. Add your routines later, once you know them.
 5. **Start the day** (also runs when Obsidian starts and when the date changes): unticks the monthly routine in a new month and the yearly one in a new year, and reminds you when the current month has no routines filled in yet. At start-up it also opens **Review past days**, where you decide what to do with the tasks you did not finish (you can turn that off in the settings).
 
+**How to use it day to day.** You run the current month: its tasks are set out day by day, and you manage them by ticking them off, moving them and changing them. The months ahead work differently. Whenever you realise something will need doing in the future and you roughly know when (or when you want to be reminded, to settle the details later), drop it into the NO DATE block of that month. That is why filling in the year is worth it: all the months are at hand, with their holidays already marked. When such a month comes, you look through what was planned for it and what was left over from the month before (**Review past days** helps with that), and decide what you will do and when, and what you move further on. That decision cannot be automated well, so it stays in your hands.
+
 Nothing is written into your plan without a command: you decide when a month or its routines are filled in. **Undo the last fill-in** takes back the last command.
 
 ## The plan note
