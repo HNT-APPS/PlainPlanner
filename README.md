@@ -31,10 +31,11 @@ Plain Planner is not in the community plugin list yet.
 
 1. On first start the plugin asks for the name of your plan note and the language (English or Polish). It creates the note with a small command cheat sheet at the top. You can delete the cheat sheet.
 2. **Fill in a month:** every day of the chosen month, with holidays, days off, yearly tasks and the NO DATE block.
-3. **Next, it depends on whether you already know your routines:**
+3. **Write in your plans for this month.** Under each day's heading, add what you mean to do that day, such as a dentist appointment on 12.12. Things without a set day go to the NO DATE block.
+4. **Next, it depends on whether you already know your routines:**
    - **You know them.** Write down everything that repeats in your life. Run **Create a routine** and pick the weekly, monthly or yearly routine, or the holidays file. The file is created in a `ROUTINES` folder next to your plan, with an example at the bottom. Write your tasks above the `---` line. Then run **Fill in routines** to add the weekly and monthly tasks to the chosen month (from today in the current month), and run it again after every change to those routines. Yearly tasks and holidays reach the plan with **Fill in the year**.
    - **You are still working them out.** Go straight to **Fill in the year**: it writes out the remaining months of the year (in December, the whole next year), so you can already give the months the things you want to do this year, such as planning the holidays or booking flights and a hotel. Add your routines later, once you know them.
-4. **Start the day** (also runs when Obsidian starts and when the date changes): unticks the monthly routine in a new month and the yearly one in a new year, and reminds you when the current month has no routines filled in yet. At start-up it also opens **Review past days**, where you decide what to do with the tasks you did not finish (you can turn that off in the settings).
+5. **Start the day** (also runs when Obsidian starts and when the date changes): unticks the monthly routine in a new month and the yearly one in a new year, and reminds you when the current month has no routines filled in yet. At start-up it also opens **Review past days**, where you decide what to do with the tasks you did not finish (you can turn that off in the settings).
 
 Nothing is written into your plan without a command: you decide when a month or its routines are filled in. **Undo the last fill-in** takes back the last command.
 
