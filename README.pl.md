@@ -27,6 +27,8 @@ Plain Planner nie jest jeszcze w katalogu wtyczek.
 - **BRAT (beta):** zainstaluj wtyczkę [BRAT](https://github.com/TfTHacker/obsidian42-brat), uruchom jej komendę **Add a beta plugin for testing**, wpisz `HNT-APPS/PlainPlanner`, a potem włącz **Plain Planner** w **Ustawienia → Wtyczki społeczności** (Community plugins). BRAT będzie ją aktualizować.
 - **Ręcznie:** pobierz `main.js`, `manifest.json` i `styles.css` z [najnowszego wydania](https://github.com/HNT-APPS/PlainPlanner/releases/latest), umieść je w `<twój vault>/.obsidian/plugins/plain-planner/`, a potem włącz **Plain Planner** w **Ustawienia → Wtyczki społeczności** (Community plugins).
 
+**Telefony i tablety:** Plain Planner powstał z myślą o komputerze, bo sam nie korzystam z Obsidiana na telefonie. Może działać na urządzeniach mobilnych, ale nie był do nich projektowany ani na nich testowany. Dostosowanie do telefonu przemyślę, jeśli pojawią się takie prośby.
+
 ## Pierwsze kroki
 
 1. Przy pierwszym uruchomieniu wtyczka pyta o nazwę notatki z planem i język (polski lub angielski). Tworzy notatkę z małą ściągą komend na górze. Ściągę możesz usunąć.

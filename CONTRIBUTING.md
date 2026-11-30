@@ -55,4 +55,4 @@ You are free to fork Plain Planner under the terms of the license. If you publis
 
 ## Releases (maintainer)
 
-Bump `version` in `manifest.json`, add it to `versions.json`, commit, then push a tag equal to the version, without a `v` (e.g. `git tag 0.19.0 && git push origin 0.19.0`). The Release workflow checks the tag, runs the tests and the lint, and publishes `main.js`, `manifest.json` and `styles.css`.
+Bump `version` in `manifest.json`, add it to `versions.json`, commit, then push a tag equal to the version, without a `v` (e.g. `git tag -m 0.19.0 0.19.0 && git push origin 0.19.0`). The Release workflow checks the tag, runs the tests and the lint, and publishes `main.js`, `manifest.json` and `styles.css`.

@@ -1614,7 +1614,6 @@ const UI = {
     routinesFilled: '{month} – rutyny tygodniowe i miesięczne: zmienione miejsca: {n}.',
     routinesUpToDate: '{month} – rutyny są aktualne, nic nie zmieniono.',
     noWeeklyMonthly: 'nie ma rutyny tygodniowej ani miesięcznej. Utworzysz ją komendą „Utwórz rutynę”.',
-    newEntriesAdded: 'nowe wpisy z rutyny rocznej i świąt dodane do planu: {n}.',
     newMonthUnchecked: 'nowy miesiąc – rutyna miesięczna odznaczona.',
     routinesReminder: '{month} nie ma jeszcze rozpisanych rutyn tygodniowych i miesięcznych. Uruchom komendę „Rozpisz rutyny”.',
     newYearUnchecked: 'nowy rok – rutyna roczna odznaczona.',
@@ -1650,9 +1649,6 @@ const UI = {
     cancel: 'Anuluj',
     undo: 'Cofnij',
 
-    no: 'Nie',
-    fromTomorrow: 'Od jutra',
-    fromToday: 'Od dziś',
 
     monthPickPlaceholder: 'Który miesiąc rozpisać?',
     routinesPickPlaceholder: 'Do którego miesiąca wstawić rutyny tygodniowe i miesięczne?',
@@ -1758,7 +1754,7 @@ const UI = {
 
     undoRunNow: 'Start the day',
     undoFillRoutines: 'Fill in routines ({month})',
-    undoStartup: 'Obsidian start-up',
+    undoStartup: 'Obsidian startup',
     undoNewDay: 'new day',
     undoGenerateMonth: 'Fill in a month ({month})',
     undoYearlyRest: 'Fill in the year',
@@ -1773,7 +1769,6 @@ const UI = {
     routinesFilled: '{month} – weekly and monthly routines: places changed: {n}.',
     routinesUpToDate: '{month} – the routines are up to date, nothing changed.',
     noWeeklyMonthly: 'there is no weekly or monthly routine yet. Create one with "Create a routine".',
-    newEntriesAdded: 'new entries from the yearly routine and holidays added to the plan: {n}.',
     newMonthUnchecked: 'new month – monthly routine unchecked.',
     routinesReminder: '{month} has no weekly and monthly routines filled in yet. Run the command "Fill in routines".',
     newYearUnchecked: 'new year – yearly routine unchecked.',
@@ -1809,9 +1804,6 @@ const UI = {
     cancel: 'Cancel',
     undo: 'Undo',
 
-    no: 'No',
-    fromTomorrow: 'From tomorrow',
-    fromToday: 'From today',
 
     monthPickPlaceholder: 'Which month to fill in?',
     routinesPickPlaceholder: 'Which month to fill the weekly and monthly routines into?',
@@ -1854,7 +1846,7 @@ const UI = {
     apply: 'Apply',
 
     headFiles: 'Files',
-    headBehaviour: 'Behaviour',
+    headBehaviour: 'Behavior',
     setUiLanguage: 'Interface language',
     setUiLanguageDesc: 'Language of commands, dialogs and notices. The texts of this tab change when you reopen it.',
     optAuto: 'Automatic (same as Obsidian)',
@@ -1872,8 +1864,8 @@ const UI = {
     setSpreadDays: '"{spread}" – number of days',
     setSpreadDaysDesc: 'Tasks with this option go to today and the following days in turn (1–31).',
     setWeekAlert: 'Reminder about holidays this week',
-    setWeekAlertDesc: 'At start-up, shows entries from the holidays file and days off from today to Sunday.',
-    setAutoReview: 'Review past days at start-up',
+    setWeekAlertDesc: 'At startup, shows entries from the holidays file and days off from today to Sunday.',
+    setAutoReview: 'Review past days at startup',
     setAutoReviewDesc: 'Turn off if you prefer to open it with a command or a hotkey.',
   },
 };
