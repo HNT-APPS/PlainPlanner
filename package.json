@@ -7,7 +7,7 @@
     "dev": "node esbuild.config.mjs --watch",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test tests/*.test.cjs",
-    "lint": "eslint src",
+    "lint": "eslint src --max-warnings 0",
     "install-dev": "npm run build && node scripts/install-dev.mjs"
   },
   "devDependencies": {

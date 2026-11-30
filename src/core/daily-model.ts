@@ -1,21 +1,23 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // The daily plan note as a model: months, days, undated blocks.
 
 import { DEFAULT_LANG, UNDATED_NAMES, daysInMonth, labelText, langOf, monthHeaderInfo, monthKey, normName, pad2, resolveYear, splitLines, trimBlank, weekdayFromName, weekdayOf } from './common';
 import { parseMarkedLine } from './routine-lines';
+import type { DailyModel, Day, Extra, LangCode, Section, YMD } from './types';
 
 // --- TODO DAILY model -------------------------------------------------------
 
-export function getSection(model, y, m, create) {
+export function getSection(model: DailyModel, y: number, m: number, create: true): Section;
+export function getSection(model: DailyModel, y: number, m: number, create: boolean): Section | null;
+export function getSection(model: DailyModel, y: number, m: number, create: boolean): Section | null {
   const k = monthKey(y, m);
   let s = model.months.get(k);
   if (!s && create) {
-    s = { y, m, header: null, intro: [], days: new Map(), extras: [] };
+    s = { y, m, header: null as string | null, intro: [], days: new Map(), extras: [] };
     model.months.set(k, s);
   }
   return s || null;
 }
-export function ensureSection(model, y, m) {
+export function ensureSection(model: DailyModel, y: number, m: number): Section {
   let s = getSection(model, y, m, false);
   if (!s) {
     s = getSection(model, y, m, true);
@@ -23,7 +25,7 @@ export function ensureSection(model, y, m) {
   }
   return s;
 }
-export function ensureDay(model, y, m, d) {
+export function ensureDay(model: DailyModel, y: number, m: number, d: number): Day {
   const s = ensureSection(model, y, m);
   let day = s.days.get(d);
   if (!day) {
@@ -32,7 +34,7 @@ export function ensureDay(model, y, m, d) {
   }
   return day;
 }
-export function ensureExtra(sec, name) {
+export function ensureExtra(sec: Section, name: string): Extra {
   let e = sec.extras.find((x) => x.name === name);
   if (!e) {
     e = { heading: `### ${name}`, name, lines: [] };
@@ -42,7 +44,7 @@ export function ensureExtra(sec, name) {
 }
 
 // The month's "BEZ DATY" / "NO DATE" block, whichever language it is in.
-export function undatedExtra(model, y, m) {
+export function undatedExtra(model: DailyModel, y: number, m: number): Extra {
   const sec = ensureSection(model, y, m);
   return sec.extras.find((x) => UNDATED_NAMES.has(x.name)) || ensureExtra(sec, langOf(model.lang).undated);
 }
@@ -50,10 +52,10 @@ export function undatedExtra(model, y, m) {
 // The note is: the user's text (preamble), the plan (month sections) and,
 // from the first "#" / "##" heading under the plan that is not a month name,
 // the user's text again (tail). Preamble and tail are never changed.
-export function parseDaily(text, today, lang) {
-  const model = { preamble: [], months: new Map(), tail: [], lang: lang || DEFAULT_LANG };
+export function parseDaily(text: string, today: YMD, lang?: LangCode): DailyModel {
+  const model: DailyModel = { preamble: [], months: new Map(), tail: [], lang: lang || DEFAULT_LANG };
   let target = model.preamble;
-  let curSec = null;
+  let curSec: Section | null = null;
   for (const line of splitLines(text)) {
     if (target === model.tail) {
       target.push(line);
@@ -80,9 +82,9 @@ export function parseDaily(text, today, lang) {
       const m = +dh[2];
       if (m >= 1 && m <= 12 && d >= 1) {
         // A day under its own month takes that month's year.
-        const y = curSec && curSec.m === m ? curSec.y : resolveYear(m, d, today);
+        const y: number = curSec && curSec.m === m ? curSec.y : resolveYear(m, d, today);
         if (d <= daysInMonth(y, m)) {
-          const sec = getSection(model, y, m, true);
+          const sec: Section = getSection(model, y, m, true);
           let day = sec.days.get(d);
           if (!day) {
             day = { lines: [], label: headingLabel(dh[3] || '') };
@@ -112,14 +114,14 @@ export function parseDaily(text, today, lang) {
 
 // Whatever follows the weekday in a day heading ("- WOLNE", "- HANDLOWA" or
 // the user's own note) is kept as the day's label.
-export function headingLabel(rest) {
+export function headingLabel(rest: string): string {
   let r = rest.trim();
   const first = r.split(/\s+/)[0] || '';
   if (first && weekdayFromName(first) >= 0) r = r.slice(first.length).trim();
   return r.replace(/^[-–—]\s*/, '').trim();
 }
 
-export function dayHeading(y, m, d, label, lang) {
+export function dayHeading(y: number, m: number, d: number, label: string, lang: string): string {
   const base = `### ${pad2(d)}.${pad2(m)} ${langOf(lang).weekdays[weekdayOf(y, m, d)]}`;
   return label ? `${base} - ${label}` : base;
 }
@@ -127,30 +129,31 @@ export function dayHeading(y, m, d, label, lang) {
 // A month header always carries its year ("## **GRUDZIEŃ 2027**"), since a
 // note can hold more than 12 months ahead. One already in the note language
 // with the year is kept exactly as written; others are rewritten, keeping bold.
-export function monthHeader(sec, lang) {
+export function monthHeader(sec: Section & { header: string }, lang: string): string {
   const name = `${langOf(lang).months[sec.m - 1]} ${sec.y}`;
   const text = sec.header.replace(/^##\s*/, '');
   if (normName(text) === name) return sec.header;
   return text.includes('**') ? `## **${name}**` : `## ${name}`;
 }
 
-export function serializeDaily(model) {
-  const out = [];
-  const block = (lines) => {
+export function serializeDaily(model: DailyModel): string {
+  const out: string[] = [];
+  const block = (lines: string[]) => {
     const c = trimBlank(lines);
     if (c.length) out.push(...c, '');
   };
   block(model.preamble);
   for (const k of [...model.months.keys()].sort()) {
-    const s = model.months.get(k);
-    if (s.header) {
+    const s = model.months.get(k)!;
+    if (s.header !== null) {
       if (out.length && out[out.length - 1].trim()) out.push('');
-      out.push(monthHeader(s, model.lang));
+      out.push(monthHeader(s as Section & { header: string }, model.lang));
     }
     block(s.intro);
     for (const d of [...s.days.keys()].sort((a, b) => a - b)) {
-      out.push(dayHeading(s.y, s.m, d, labelText(s.days.get(d).label, model.lang), model.lang));
-      block(s.days.get(d).lines);
+      const day = s.days.get(d)!;
+      out.push(dayHeading(s.y, s.m, d, labelText(day.label, model.lang), model.lang));
+      block(day.lines);
     }
     for (const e of s.extras) {
       const undated = langOf(model.lang).undated;
@@ -170,7 +173,7 @@ export function serializeDaily(model) {
   return out.join('\n') + '\n';
 }
 
-export function forEachLine(model, fn) {
+export function forEachLine(model: DailyModel, fn: (line: string) => void): void {
   model.preamble.forEach(fn);
   for (const s of model.months.values()) {
     s.intro.forEach(fn);
@@ -178,8 +181,8 @@ export function forEachLine(model, fn) {
     s.extras.forEach((e) => e.lines.forEach(fn));
   }
 }
-export function routinePresence(model) {
-  const keys = new Set();
+export function routinePresence(model: DailyModel): Set<string> {
+  const keys = new Set<string>();
   forEachLine(model, (l) => {
     const r = parseMarkedLine(l);
     if (r) keys.add(r.key);

@@ -1,16 +1,25 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // The settings tab.
 
-import { PluginSettingTab, Setting } from 'obsidian';
+import { App, PluginSettingTab, Setting, TFile } from 'obsidian';
+import type { SettingControl, SettingDefinitionItem } from 'obsidian';
 import { cleanSetting } from '../core/routine-files';
+import type { SettingItem, SettingValue } from '../core/types';
 import { DEFAULT_SETTINGS } from './env';
+import type { SettingKey } from './env';
+import type { PlainPlannerPlugin } from './plugin';
+
+type PlannerSetting = SettingItem & { key: SettingKey };
+interface SettingGroupDef {
+  heading: string;
+  items: PlannerSetting[];
+}
 
 // One description of the settings, rendered two ways: declaratively on
 // Obsidian 1.13+ (shows up in the settings search) and with the classic
 // Setting API on older versions. Built on demand, in the interface language.
-export function settingGroups(plugin) {
+export function settingGroups(plugin: PlainPlannerPlugin): SettingGroupDef[] {
   const words = plugin.noteWords();
-  const t = (key) => plugin.t(key, Object.assign({ spread: plugin.t('actionSpread') }, words));
+  const t = (key: string) => plugin.t(key, { spread: plugin.t('actionSpread'), ...words });
   return [
     {
       heading: t('headFiles'),
@@ -43,42 +52,64 @@ export function settingGroups(plugin) {
   ];
 }
 
+// The declarative control for one setting.
+function controlOf(it: PlannerSetting): SettingControl {
+  const key = it.key;
+  const def = DEFAULT_SETTINGS[key];
+  const placeholder = it.placeholder ? { placeholder: it.placeholder } : {};
+  switch (it.type) {
+    case 'toggle':
+      return { type: 'toggle', key, defaultValue: Boolean(def) };
+    case 'dropdown':
+      return { type: 'dropdown', key, defaultValue: String(def), options: it.options || {} };
+    case 'file':
+      return { type: 'file', key, defaultValue: String(def), ...placeholder, filter: (f: TFile) => f.extension === 'md' };
+    case 'number':
+      return {
+        type: 'number', key, defaultValue: Number(def), ...placeholder, min: it.min, max: it.max, step: 1,
+        validate: (v: number) => (cleanSetting(it, v) === null ? `${it.min ?? ''}–${it.max ?? ''}` : undefined),
+      };
+    default:
+      return { type: 'text', key, defaultValue: String(def), ...placeholder };
+  }
+}
+
 export class PlainPlannerSettingTab extends PluginSettingTab {
-  constructor(app, plugin) {
+  plugin: PlainPlannerPlugin;
+
+  constructor(app: App, plugin: PlainPlannerPlugin) {
     super(app, plugin);
     this.plugin = plugin;
   }
 
-  getSettingDefinitions() {
+  override getSettingDefinitions(): SettingDefinitionItem[] {
     return settingGroups(this.plugin).map((g) => ({
       type: 'group',
       heading: g.heading,
       items: g.items.map((it) => {
-        const control = { type: it.type, key: it.key, defaultValue: DEFAULT_SETTINGS[it.key] };
-        if (it.placeholder) control.placeholder = it.placeholder;
-        if (it.type === 'file') control.filter = (f) => f.extension === 'md';
-        if (it.type === 'dropdown') control.options = it.options;
-        if (it.type === 'number') {
-          Object.assign(control, { min: it.min, max: it.max, step: 1 });
-          control.validate = (v) => (cleanSetting(it, v) === null ? `${it.min}–${it.max}` : undefined);
-        }
+        const control = controlOf(it);
         return it.desc ? { name: it.name, desc: it.desc, control } : { name: it.name, control };
       }),
     }));
   }
 
-  getControlValue(key) {
-    return this.plugin.settings[key];
+  override getControlValue(key: string): unknown {
+    return this.plugin.settings[key as SettingKey];
   }
 
   // Overridden so a change is stored next to the plugin state; the default
   // would save the settings object alone and drop the rest of data.json.
-  async setControlValue(key, value) {
+  override async setControlValue(key: string, value: unknown): Promise<void> {
+    await this.store(key, value);
+  }
+
+  // Stores a cleaned value; returns it, or undefined when it was rejected.
+  async store(key: string, value: unknown): Promise<SettingValue | undefined> {
     const item = settingGroups(this.plugin).flatMap((g) => g.items).find((it) => it.key === key);
     if (!item) return;
     const v = cleanSetting(item, value);
     if (v === null) return;
-    this.plugin.settings[key] = v;
+    Object.assign(this.plugin.settings, { [item.key]: v });
     await this.plugin.saveState();
     if (key === 'uiLanguage' || key === 'noteLanguage') {
       this.plugin.registerCommands();
@@ -88,7 +119,7 @@ export class PlainPlannerSettingTab extends PluginSettingTab {
   }
 
   // Fallback for Obsidian older than 1.13.
-  display() {
+  override display(): void {
     const { containerEl } = this;
     containerEl.empty();
     for (const g of settingGroups(this.plugin)) {
@@ -98,12 +129,13 @@ export class PlainPlannerSettingTab extends PluginSettingTab {
         if (it.desc) s.setDesc(it.desc);
         const value = this.getControlValue(it.key);
         // Language changes redraw the tab so its texts follow at once.
-        const save = async (v) => {
-          const stored = await this.setControlValue(it.key, v);
-          if (stored !== undefined && (it.key === 'uiLanguage' || it.key === 'noteLanguage')) this.display();
+        const save = (v: SettingValue) => {
+          void this.store(it.key, v).then((stored) => {
+            if (stored !== undefined && (it.key === 'uiLanguage' || it.key === 'noteLanguage')) this.display();
+          });
         };
-        if (it.type === 'toggle') s.addToggle((t) => t.setValue(value).onChange(save));
-        else if (it.type === 'dropdown') s.addDropdown((dd) => dd.addOptions(it.options).setValue(value).onChange(save));
+        if (it.type === 'toggle') s.addToggle((t) => t.setValue(Boolean(value)).onChange(save));
+        else if (it.type === 'dropdown') s.addDropdown((dd) => dd.addOptions(it.options || {}).setValue(String(value)).onChange(save));
         else s.addText((t) => t.setValue(String(value)).setPlaceholder(it.placeholder || '').onChange(save));
       }
     }

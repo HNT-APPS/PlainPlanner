@@ -1,13 +1,13 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // Reading the routine source files and the holidays file.
 
 import { addDays, dateNum, daysInMonth, monthFromName, monthKey, splitLines, toIso, weekdayFromName, weekdayOf } from './common';
+import type { Calendar, CalendarEvent, EveryRule, HolidayBase, HolidayItem, MonthlyItem, NthWeekdayBase, Sources, WeekdayBeforeBase, WeeklyRoutine, YearlyItem, YMD } from './types';
 
 // --- routine source files ----------------------------------------------------
 
 export const SRC_ITEM_RE = /^(\s*[-*+]\s+\[)([^\]])(\]\s+)(.*)$/;
 
-export function headingText(line) {
+export function headingText(line: string): string | null {
   const h = /^\s*#{1,6}\s+(.*)$/.exec(line);
   if (h) return h[1];
   const b = /^\s*\*\*(.+?)\*\*\s*:?\s*$/.exec(line);
@@ -16,18 +16,18 @@ export function headingText(line) {
 // Obsidian comments (%% ... %%, also over several lines; an unclosed one
 // runs to the end of the file) are blanked out before a routine file is
 // read. Line numbers stay the same, so checkbox sync still finds its lines.
-export function maskComments(text) {
+export function maskComments(text: string): string {
   return text.replace(/%%[\s\S]*?(?:%%|$)/g, (c) => c.replace(/[^\n]/g, ''));
 }
 // A horizontal rule ("---", "***", "___"), e.g. above the example block.
 export const RULE_RE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
 
-export function stripBullet(line) {
+export function stripBullet(line: string): string {
   return line.replace(/^\s*[-*+]\s+(\[[^\]]\]\s+)?/, '').trim();
 }
 
-export function parseWeekly(text) {
-  const map = new Map();
+export function parseWeekly(text: string): WeeklyRoutine {
+  const map: WeeklyRoutine = new Map();
   let cur = -1;
   for (const line of splitLines(maskComments(text))) {
     if (RULE_RE.test(line)) continue;
@@ -39,7 +39,7 @@ export function parseWeekly(text) {
     }
     if (cur < 0) continue;
     const item = stripBullet(line);
-    if (item) map.get(cur).push(item);
+    if (item) map.get(cur)!.push(item);
   }
   return map;
 }
@@ -50,7 +50,7 @@ export function parseWeekly(text) {
 // line is kept whole in the routine and its snapshot, so editing the rhythm
 // or the date is an ordinary change of the line.
 export const EVERY_RE = /^(?:co|every)\s+(\d{1,2})\s+(?:od|from)\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(.+)$/i;
-export function everyRule(line) {
+export function everyRule(line: string): EveryRule | null {
   const r = EVERY_RE.exec(line);
   if (!r) return null;
   const n = +r[1];
@@ -61,8 +61,8 @@ export function everyRule(line) {
   return { n, from: Date.UTC(y, m - 1, d), text: r[5].trim() };
 }
 // The weekly lines (as written in the plan) for one day of that weekday.
-export function weeklyOn(list, y, m, d) {
-  const out = [];
+export function weeklyOn(list: string[] | undefined, y: number, m: number, d: number): string[] {
+  const out: string[] = [];
   for (const line of list || []) {
     const rule = everyRule(line);
     if (!rule) {
@@ -77,12 +77,12 @@ export function weeklyOn(list, y, m, d) {
   return out;
 }
 // Every text a weekly line can leave in the plan.
-export function weeklyTexts(weekly) {
-  return [].concat(...weekly.values()).map((l) => (everyRule(l) || { text: l }).text);
+export function weeklyTexts(weekly: WeeklyRoutine): string[] {
+  return [...weekly.values()].flat().map((l) => (everyRule(l) || { text: l }).text);
 }
 
-export function parseMonthly(text) {
-  const items = [];
+export function parseMonthly(text: string): MonthlyItem[] {
+  const items: MonthlyItem[] = [];
   splitLines(maskComments(text)).forEach((line, i) => {
     const m = SRC_ITEM_RE.exec(line);
     if (!m) return;
@@ -95,8 +95,8 @@ export function parseMonthly(text) {
   return items;
 }
 
-export function parseYearly(text) {
-  const items = [];
+export function parseYearly(text: string): YearlyItem[] {
+  const items: YearlyItem[] = [];
   let cur = 0;
   splitLines(maskComments(text)).forEach((line, i) => {
     const h = headingText(line);
@@ -108,7 +108,7 @@ export function parseYearly(text) {
     const m = SRC_ITEM_RE.exec(line);
     if (!m) return;
     const dm = /^(\d{1,2})\.(\d{1,2})\.?\s+(.*)$/.exec(m[4]);
-    let date = null;
+    let date: YearlyItem['date'] = null;
     let body = m[4].trim();
     if (dm && +dm[2] >= 1 && +dm[2] <= 12 && +dm[1] >= 1 && +dm[1] <= 31) {
       date = { d: +dm[1], m: +dm[2] };
@@ -131,7 +131,7 @@ export const HOLIDAY_RE = new RegExp(
   '^(?:(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}))?\\.?' +
   '(?:\\s*-\\s*(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}))?\\.?)?' +
   '|(WIELKANOC|ADWENT|EASTER|ADVENT))\\s*([+-]\\s*\\d+)?\\s+(.+)$', 'i');
-export const validDM = (d, m) => +m >= 1 && +m <= 12 && +d >= 1 && +d <= 31;
+export const validDM = (d: string | number, m: string | number): boolean => +m >= 1 && +m <= 12 && +d >= 1 && +d <= 31;
 // A weekday counted in a month or before a date, for holidays that move:
 // "OSTATNIA NIEDZIELA 03" / "LAST SUNDAY 03" (last Sunday of March),
 // "2 NIEDZIELA 05" / "2 SUNDAY 05" (second Sunday of May),
@@ -144,10 +144,10 @@ export const WEEKDAY_RULE_RE = new RegExp(
 
 // The base date of a weekday rule in year y, or null when that year has no
 // such day (a fifth Sunday, say).
-export function weekdayRuleDate(base, y) {
+export function weekdayRuleDate(base: NthWeekdayBase | WeekdayBeforeBase, y: number): YMD | null {
   if (base.kind === 'nth') {
     const last = daysInMonth(y, base.m);
-    let d;
+    let d: number;
     if (base.n < 0) {
       d = last;
       while (weekdayOf(y, base.m, d) !== base.wd) d--;
@@ -162,8 +162,8 @@ export function weekdayRuleDate(base, y) {
   return t;
 }
 
-export function parseHolidays(text) {
-  const items = [];
+export function parseHolidays(text: string): HolidayItem[] {
+  const items: HolidayItem[] = [];
   for (const raw of splitLines(maskComments(text))) {
     if (headingText(raw) !== null) continue;
     const task = /^\s*[-*+]\s+\[[^\]]\]\s+/.test(raw);
@@ -183,8 +183,8 @@ export function parseHolidays(text) {
     }
     const m = HOLIDAY_RE.exec(stripBullet(raw));
     if (!m) continue;
-    let base;
-    let end = null;
+    let base: HolidayBase;
+    let end: HolidayItem['end'] = null;
     if (m[7]) {
       base = { kind: /^(WIELKANOC|EASTER)$/i.test(m[7]) ? 'easter' : 'advent' };
     } else if (validDM(m[1], m[2])) {
@@ -202,7 +202,7 @@ export function parseHolidays(text) {
 }
 
 // Easter Sunday (Gregorian, anonymous algorithm).
-export function easterOf(y) {
+export function easterOf(y: number): YMD {
   const a = y % 19;
   const b = Math.floor(y / 100);
   const c = y % 100;
@@ -220,18 +220,18 @@ export function easterOf(y) {
   return { y, m: month, d: day };
 }
 // First Sunday of Advent: the fourth Sunday before Christmas.
-export function adventOf(y) {
+export function adventOf(y: number): YMD {
   const w = weekdayOf(y, 12, 25);
   return addDays({ y, m: 12, d: 25 }, -(w === 0 ? 7 : w) - 21);
 }
 
 // All holiday entries and day-off labels (WOLNE) of year y.
-export function computeCalendar(y, holidays) {
-  const events = [];
-  const off = new Set();
+export function computeCalendar(y: number, holidays: HolidayItem[]): Calendar {
+  const events: CalendarEvent[] = [];
+  const off = new Set<string>();
   for (const h of holidays) {
     if (h.base.year && h.base.year !== y) continue;
-    let base;
+    let base: YMD | null;
     if (h.base.kind === 'easter') base = easterOf(y);
     else if (h.base.kind === 'advent') base = adventOf(y);
     else if (h.base.kind === 'nth' || h.base.kind === 'before') base = weekdayRuleDate(h.base, y);
@@ -253,16 +253,16 @@ export function computeCalendar(y, holidays) {
     events.push({ t, text: h.text, task: h.task });
     if (!h.task && /(^|\s)#(wolne|dayoff)(?=\s|$)/i.test(h.text)) days.forEach((x) => off.add(toIso(x)));
   }
-  const labels = new Map();
+  const labels = new Map<string, string>();
   for (const iso of off) labels.set(iso, 'WOLNE');
   return { events, labels };
 }
 
 // Holiday events and labels falling into month m of year y. Offsets can push
 // an entry across New Year, so neighbouring years are computed too.
-export function calendarForMonth(src, y, m) {
-  const events = [];
-  const labels = new Map();
+export function calendarForMonth(src: Pick<Sources, 'holidays'>, y: number, m: number): Calendar {
+  const events: CalendarEvent[] = [];
+  const labels = new Map<string, string>();
   for (const yy of [y - 1, y, y + 1]) {
     const cal = computeCalendar(yy, src.holidays || []);
     for (const e of cal.events) if (e.t.y === y && e.t.m === m) events.push(e);
@@ -271,7 +271,7 @@ export function calendarForMonth(src, y, m) {
   return { events, labels };
 }
 
-export function parseSources(weeklyText, monthlyText, yearlyText, holidaysText) {
+export function parseSources(weeklyText?: string | null, monthlyText?: string | null, yearlyText?: string | null, holidaysText?: string | null): Sources {
   return {
     weekly: parseWeekly(weeklyText || ''),
     monthly: parseMonthly(monthlyText || ''),
@@ -281,14 +281,14 @@ export function parseSources(weeklyText, monthlyText, yearlyText, holidaysText) 
   };
 }
 
-export function setLineChecked(text, lineIdx, checked) {
+export function setLineChecked(text: string, lineIdx: number, checked: boolean): string {
   const lines = splitLines(text);
   const m = SRC_ITEM_RE.exec(lines[lineIdx] || '');
   if (!m) return text;
   lines[lineIdx] = m[1] + (checked ? 'x' : ' ') + m[3] + m[4];
   return lines.join('\n');
 }
-export function uncheckAll(text) {
+export function uncheckAll(text: string): string {
   return splitLines(text)
     .map((l) => l.replace(/^(\s*[-*+]\s+\[)[xX](\])/, '$1 $2'))
     .join('\n');

@@ -1,20 +1,37 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
-// Shared constants and helpers of the Obsidian part.
+// Shared constants, types and helpers of the Obsidian part.
 
-import { Notice } from 'obsidian';
-import * as obsidian from 'obsidian';
+import { Notice, Platform, getLanguage } from 'obsidian';
 import { fromDate } from '../core/common';
+import type { WeekAlertState } from '../core/week-alert';
+import type { LangCode, Marks, MonthlySnapshot, PlanState, RoutineMonth, WeeklySnapshot, YMD } from '../core/types';
 
-export const isMac = () => !!(obsidian.Platform && obsidian.Platform.isMacOS);
+export const isMac = (): boolean => !!(Platform && Platform.isMacOS);
 
 // Note language for a fresh install: Polish when Obsidian runs in Polish
 // (getLanguage exists since 1.8.7), English otherwise.
-export const appLanguage = () => (typeof obsidian.getLanguage === 'function' ? obsidian.getLanguage() : 'en');
+export const appLanguage = (): string => (typeof getLanguage === 'function' ? getLanguage() : 'en');
+
+export interface Settings {
+  uiLanguage: string;
+  noteLanguage: LangCode;
+  dailyPath: string;
+  weeklyPath: string;
+  monthlyPath: string;
+  yearlyPath: string;
+  holidaysPath: string;
+  backlogPath: string;
+  workTag: string;
+  autoReview: boolean;
+  weekAlert: boolean;
+  spreadDays: number;
+}
+export type SettingKey = keyof Settings;
+export type PathKey = 'dailyPath' | 'weeklyPath' | 'monthlyPath' | 'yearlyPath' | 'holidaysPath' | 'backlogPath';
 
 // A fresh install has no files set: the setup dialog asks for the daily
 // plan note, routine files are optional. Nothing is ever filled in by
 // itself: months, routines and the year only on the user's command.
-export const DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS: Settings = {
   uiLanguage: 'auto',
   noteLanguage: 'en',
   dailyPath: '',
@@ -30,10 +47,48 @@ export const DEFAULT_SETTINGS = {
 };
 export const MAX_BACKUPS = 20;
 export const DEFAULT_DAILY = 'TODO DAILY';
-export const PATH_KEYS = ['dailyPath', 'weeklyPath', 'monthlyPath', 'yearlyPath', 'holidaysPath', 'backlogPath'];
+export const PATH_KEYS: PathKey[] = ['dailyPath', 'weeklyPath', 'monthlyPath', 'yearlyPath', 'holidaysPath', 'backlogPath'];
 
-export const todayNow = () => fromDate(new Date());
+// The last change the plugin made to the plan, for "Undo the last fill-in".
+export interface UndoEntry {
+  label: string;
+  at: string;
+  before: string;
+  after: string;
+  marks: Marks;
+}
+export type PluginState = PlanState & {
+  legacyHolidayMonths: string[];
+  legacyYearlyMonths: string[];
+  lastMonthly: string | null;
+  lastYearly: string | null;
+  routineReminder: string | null;
+  weekAlert: WeekAlertState | null;
+  undo: UndoEntry | null;
+};
+// data.json as saved by this and older versions.
+export interface SavedData {
+  settings?: Partial<Settings>;
+  filledDays?: string[];
+  filledYearly?: string[];
+  filledHolidays?: string[];
+  placedHolidays?: string[];
+  labeledDays?: string[];
+  strippedDays?: string[];
+  skippedYearly?: string[];
+  placedYearly?: string[];
+  lastMonthly?: string | null;
+  lastYearly?: string | null;
+  routineReminder?: string | null;
+  weekAlert?: WeekAlertState | null;
+  routineMonths?: Record<string, RoutineMonth>;
+  undo?: UndoEntry | null;
+  weeklySnapshot?: WeeklySnapshot;
+  monthlySnapshot?: MonthlySnapshot;
+}
+
+export const todayNow = (): YMD => fromDate(new Date());
 export const PLUGIN_NAME = 'Plain Planner';
-export const notify = (msg) => new Notice(`${PLUGIN_NAME}: ${msg}`);
+export const notify = (msg: string): Notice => new Notice(`${PLUGIN_NAME}: ${msg}`);
 // Small plugin-name line on top of every dialog, so users know where it comes from.
-export const brand = (el) => el.createDiv({ cls: 'plain-planner-brand', text: PLUGIN_NAME });
+export const brand = (el: HTMLElement): HTMLDivElement => el.createDiv({ cls: 'plain-planner-brand', text: PLUGIN_NAME });

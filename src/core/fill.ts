@@ -1,4 +1,3 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // Filling in months, routines and the year.
 
 import { DAY_OFF_RE, UNDATED_NAMES, appendLine, dateNum, daysInMonth, labelText, monthKey, pad2, parseIso, toIso, weekdayOf } from './common';
@@ -6,10 +5,11 @@ import { ensureDay, getSection, routinePresence, undatedExtra } from './daily-mo
 import { applyMonthlyChange, applyWeeklyChange, monthlySnapshot, weeklySnapshot } from './routine-edits';
 import { makeMarker, makeRoutineLine, routineKey } from './routine-lines';
 import { calendarForMonth, weeklyOn } from './sources';
+import type { CalendarEvent, DailyModel, Day, FillResult, MarkKey, Marks, PlanState, Sources, YM, YMD } from './types';
 
 // --- generation -------------------------------------------------------------
 
-export function newState() {
+export function newState(): PlanState {
   return {
     filledDays: new Set(), filledYearly: new Set(), skippedYearly: new Set(), placedYearly: new Set(),
     placedHolidays: new Set(), labeledDays: new Set(), strippedDays: new Set(), routineMonths: {},
@@ -19,24 +19,24 @@ export function newState() {
 // The "already written out" memory, saved before a run so "Cofnij ostatnie
 // rozpisanie" can put it back together with the file. Routine snapshots and
 // the week alert are left alone on purpose (undo must not re-ask about them).
-export const MARK_KEYS = ['filledDays', 'filledYearly', 'placedYearly', 'placedHolidays', 'labeledDays', 'strippedDays', 'skippedYearly'];
-export function snapshotMarks(state) {
-  const o = {};
+export const MARK_KEYS: MarkKey[] = ['filledDays', 'filledYearly', 'placedYearly', 'placedHolidays', 'labeledDays', 'strippedDays', 'skippedYearly'];
+export function snapshotMarks(state: PlanState): Marks {
+  const o: Marks = {};
   for (const k of MARK_KEYS) o[k] = [...state[k]].sort();
-  o.routineMonths = JSON.parse(JSON.stringify(state.routineMonths || {}));
+  o.routineMonths = JSON.parse(JSON.stringify(state.routineMonths || {})) as Marks['routineMonths'];
   return o;
 }
-export function restoreMarks(state, marks) {
+export function restoreMarks(state: PlanState, marks: Marks): void {
   for (const k of MARK_KEYS) state[k] = new Set(marks[k] || []);
   // Undo entries saved before 0.16 have no routine versions: keep the current ones.
-  if (marks.routineMonths) state.routineMonths = JSON.parse(JSON.stringify(marks.routineMonths));
+  if (marks.routineMonths) state.routineMonths = JSON.parse(JSON.stringify(marks.routineMonths)) as PlanState['routineMonths'];
 }
 
 // Yearly items of month m (in year y): dated ones go under their day, undated
 // ones under "### BEZ DATY" at the end of the month. Each item is placed only
 // once (state.placedYearly), so items added to the file later still show up,
 // while ones you delete from the plan never come back.
-export function fillYearly(model, src, y, m, today, state, present) {
+export function fillYearly(model: DailyModel, src: Sources, y: number, m: number, today: YMD, state: PlanState, present: Set<string>): number {
   const ymk = monthKey(y, m);
   const todayN = dateNum(today.y, today.m, today.d);
   if (dateNum(y, m, daysInMonth(y, m)) < todayN) return 0;
@@ -66,7 +66,7 @@ export function fillYearly(model, src, y, m, today, state, present) {
 
 // Upgrade from the per-month gate (before 0.15): every item of a month that
 // was already filled in counts as placed, so nothing deleted comes back.
-export function migrateFilledYearly(src, months, state) {
+export function migrateFilledYearly(src: Sources, months: string[], state: PlanState): void {
   for (const ymk of months) {
     const [y, m] = ymk.split('-').map(Number);
     for (const it of src.yearly) if (it.month === m) state.placedYearly.add(routineKey('R', String(y), pad2(m), it.text));
@@ -76,7 +76,7 @@ export function migrateFilledYearly(src, months, state) {
 // New entries of the yearly routine and the holidays file reach the months
 // already in the plan. Months that are not in the plan are left to
 // "Fill in a month" / "Fill in the year".
-export function fillNewEntries(model, src, today, state) {
+export function fillNewEntries(model: DailyModel, src: Sources, today: YMD, state: PlanState): number {
   const present = routinePresence(model);
   let added = 0;
   for (const s of [...model.months.values()]) {
@@ -87,19 +87,19 @@ export function fillNewEntries(model, src, today, state) {
   return added;
 }
 
-export function prependLine(lines, line) {
+export function prependLine(lines: string[], line: string): void {
   while (lines.length && !lines[0].trim()) lines.shift();
   lines.unshift(line);
 }
 
-export const holidayKey = (ev) => routineKey('S', String(ev.t.y), `${pad2(ev.t.m)}-${pad2(ev.t.d)}`, ev.text);
+export const holidayKey = (ev: CalendarEvent): string => routineKey('S', String(ev.t.y), `${pad2(ev.t.m)}-${pad2(ev.t.d)}`, ev.text);
 
 // Holidays of month m (in year y) from the ŚWIĘTA file: info lines go to the
 // top of their day, task lines (checkboxes) to the bottom; days off get a
 // heading label. Every entry and label is placed only
 // once (state.placedHolidays / state.labeledDays), so entries added to the
 // file later still show up, while ones you delete never come back.
-export function fillHolidays(model, src, y, m, today, state, present) {
+export function fillHolidays(model: DailyModel, src: Sources, y: number, m: number, today: YMD, state: PlanState, present: Set<string>): number {
   const todayN = dateNum(today.y, today.m, today.d);
   if (dateNum(y, m, daysInMonth(y, m)) < todayN) return 0;
   const cal = calendarForMonth(src, y, m);
@@ -123,7 +123,7 @@ export function fillHolidays(model, src, y, m, today, state, present) {
     added++;
   }
   for (const [iso, label] of cal.labels) {
-    const t = parseIso(iso);
+    const t = parseIso(iso)!;
     if (dateNum(t.y, t.m, t.d) < todayN) continue;
     const lk = `${iso}|${label}`;
     if (state.labeledDays.has(lk)) continue;
@@ -139,7 +139,7 @@ export function fillHolidays(model, src, y, m, today, state, present) {
 
 // Upgrade from the old per-month gate: everything those months would have
 // received counts as already placed.
-export function migrateFilledHolidays(src, months, state) {
+export function migrateFilledHolidays(src: Sources, months: string[], state: PlanState): void {
   for (const ymk of months) {
     const [y, m] = ymk.split('-').map(Number);
     const cal = calendarForMonth(src, y, m);
@@ -148,8 +148,8 @@ export function migrateFilledHolidays(src, months, state) {
   }
 }
 
-export const isDayOff = (day) => DAY_OFF_RE.test(day.label || '');
-export function hasTag(line, tag) {
+export const isDayOff = (day: Day): boolean => DAY_OFF_RE.test(day.label || '');
+export function hasTag(line: string, tag: string | null | undefined): boolean {
   if (!tag) return false;
   const esc = tag.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return esc !== '' && new RegExp(`(^|\\s)${esc}(?=\\s|$)`, 'i').test(line);
@@ -158,7 +158,7 @@ export function hasTag(line, tag) {
 // Days off from today on: removes weekly-routine lines carrying the work tag.
 // Each day is checked once (state.strippedDays), so a work line you put back
 // by hand on a day off stays there.
-export function stripWorkOnDaysOff(model, src, today, state) {
+export function stripWorkOnDaysOff(model: DailyModel, src: Sources, today: YMD, state: PlanState): number {
   if (!src.workTag) return 0;
   const todayN = dateNum(today.y, today.m, today.d);
   let removed = 0;
@@ -182,10 +182,10 @@ export function stripWorkOnDaysOff(model, src, today, state) {
 // routines and the undated block. Weekly and monthly routines are left to
 // fillRoutines. A day that already got its routines
 // (state.filledDays) is left alone, so one deleted from the note stays away.
-export function writeOutMonth(model, src, y, m, today, state) {
+export function writeOutMonth(model: DailyModel, src: Sources, y: number, m: number, today: YMD, state: PlanState): FillResult {
   const todayN = dateNum(today.y, today.m, today.d);
   const last = daysInMonth(y, m);
-  const result = { added: 0, days: 0, created: false };
+  const result: FillResult = { added: 0, days: 0, created: false };
   if (dateNum(y, m, last) < todayN) return result;
   forgetAbsentDays(model, src, y, m, today, state);
   const before = getSection(model, y, m, false);
@@ -200,10 +200,11 @@ export function writeOutMonth(model, src, y, m, today, state) {
     if (state.filledDays.has(`${monthKey(y, m)}-${pad2(d)}`)) continue;
     const day = ensureDay(model, y, m, d);
     const iso = toIso({ y, m, d });
-    if (!day.label && labels.has(iso)) day.label = labelText(labels.get(iso), model.lang);
+    const label = labels.get(iso);
+    if (!day.label && label) day.label = labelText(label, model.lang);
   }
   undatedExtra(model, y, m);
-  result.days = getSection(model, y, m, false).days.size - daysBefore;
+  result.days = getSection(model, y, m, true).days.size - daysBefore;
   result.added += stripWorkOnDaysOff(model, src, today, state);
   return result;
 }
@@ -215,7 +216,7 @@ export function writeOutMonth(model, src, y, m, today, state) {
 // this month was filled from (state.routineMonths), then fills the rest.
 // Each day is filled only once (state.filledDays), so routine lines you
 // delete after doing them never come back.
-export function fillRoutines(model, src, y, m, today, state) {
+export function fillRoutines(model: DailyModel, src: Sources, y: number, m: number, today: YMD, state: PlanState): FillResult {
   const result = writeOutMonth(model, src, y, m, today, state);
   const todayN = dateNum(today.y, today.m, today.d);
   const last = daysInMonth(y, m);
@@ -260,7 +261,7 @@ export function fillRoutines(model, src, y, m, today, state) {
       result.added++;
     }
     // Repeated lines (Praca / Zakupy / Praca) are kept: count, don't dedupe.
-    const seen = new Map();
+    const seen = new Map<string, number>();
     for (const w of weeklyOn(src.weekly.get(weekdayOf(y, m, d)), y, m, d)) {
       if (isDayOff(day) && hasTag(w, src.workTag)) continue;
       const want = (seen.get(w) || 0) + 1;
@@ -280,10 +281,10 @@ export function fillRoutines(model, src, y, m, today, state) {
 // was undone with Ctrl+Z: forget that it was filled in so it can be filled
 // in again. Only for an explicit "fill in a month"; automatic runs keep the
 // memory, so a month deleted on purpose does not come back by itself.
-export function forgetMonthIfAbsent(model, y, m, state) {
+export function forgetMonthIfAbsent(model: DailyModel, y: number, m: number, state: PlanState): boolean {
   if (model.months.has(monthKey(y, m))) return false;
   const ym = monthKey(y, m);
-  const keep = (set, belongs) => new Set([...set].filter((v) => !belongs(v)));
+  const keep = (set: Set<string>, belongs: (v: string) => boolean): Set<string> => new Set([...set].filter((v) => !belongs(v)));
   state.filledDays = keep(state.filledDays, (v) => v.startsWith(`${ym}-`));
   state.filledYearly = keep(state.filledYearly, (v) => v === ym);
   state.placedYearly = keep(state.placedYearly, (v) => v.startsWith(`R|${y}|${pad2(m)}|`));
@@ -297,7 +298,7 @@ export function forgetMonthIfAbsent(model, y, m, state) {
 // Days from today on whose heading is no longer in the note (deleted by
 // hand): forget what was written into them, so an explicit "fill in" can
 // write them again. Lines deleted from a day that is still there stay deleted.
-export function forgetAbsentDays(model, src, y, m, today, state) {
+export function forgetAbsentDays(model: DailyModel, src: Sources, y: number, m: number, today: YMD, state: PlanState): void {
   const sec = getSection(model, y, m, false);
   const ym = monthKey(y, m);
   const first = y === today.y && m === today.m ? today.d : 1;
@@ -318,15 +319,15 @@ export function forgetAbsentDays(model, src, y, m, today, state) {
 
 // Months "Fill in the year" works on: those after the current one up to
 // December, or, with nextYear (used in December), all of the next year.
-export function yearMonths(today, nextYear) {
-  const out = [];
+export function yearMonths(today: YMD, nextYear?: boolean): YM[] {
+  const out: YM[] = [];
   if (nextYear) for (let m = 1; m <= 12; m++) out.push({ y: today.y + 1, m });
   else for (let m = today.m + 1; m <= 12; m++) out.push({ y: today.y, m });
   return out;
 }
 
 // Yearly routines and holidays for those months (holidays also for this one).
-export function generateYearlyRest(model, src, today, state, nextYear) {
+export function generateYearlyRest(model: DailyModel, src: Sources, today: YMD, state: PlanState, nextYear?: boolean): number {
   const present = routinePresence(model);
   forgetAbsentDays(model, src, today.y, today.m, today, state);
   let added = fillHolidays(model, src, today.y, today.m, today, state, present);
@@ -342,7 +343,7 @@ export function generateYearlyRest(model, src, today, state, nextYear) {
 // "Fill in the year": every month after the current one, up to December, gets
 // its header and an undated block (a month with nothing in it gets just those).
 // Returns how many months were missing.
-export function addYearSkeleton(model, today, nextYear) {
+export function addYearSkeleton(model: DailyModel, today: YMD, nextYear?: boolean): number {
   let added = 0;
   for (const { y, m } of yearMonths(today, nextYear)) {
     if (!getSection(model, y, m, false)) added++;

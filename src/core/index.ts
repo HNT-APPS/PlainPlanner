@@ -1,4 +1,3 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // Everything pure, exported for the tests.
 
 import { CHEAT_BLOCK, CHEAT_COMMANDS, cheatEntries, cheatSheetBlock, formatHotkey } from './cheat-sheet';

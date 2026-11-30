@@ -1,29 +1,31 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // Renders the cheat sheet code block.
 
 import { MarkdownRenderChild } from 'obsidian';
 import { cheatEntries } from '../core/cheat-sheet';
 import { uiText } from '../core/ui-text';
 import { isMac, todayNow } from './env';
+import type { HotkeyMap } from '../core/cheat-sheet';
+import type { PlainPlannerPlugin } from './plugin';
 
-export const LABEL_KEY = { WOLNE: 'labelDayOff', HANDLOWA: 'labelShoppingSunday' };
+export const LABEL_KEY: Record<string, string | undefined> = { WOLNE: 'labelDayOff', HANDLOWA: 'labelShoppingSunday' };
 
 // The ```plain-planner``` block: a collapsible list drawn by the plugin.
 // Being a rendered block, clicking it does not switch the editor to the
 // block's source, unlike a callout in live preview.
 export class CheatSheet extends MarkdownRenderChild {
-  constructor(el, plugin) {
+  plugin: PlainPlannerPlugin;
+  constructor(el: HTMLElement, plugin: PlainPlannerPlugin) {
     super(el);
     this.plugin = plugin;
   }
-  onload() {
+  override onload(): void {
     this.plugin.cheats.add(this);
     void this.plugin.readHotkeys().then((hk) => this.render(hk));
   }
-  onunload() {
+  override onunload(): void {
     this.plugin.cheats.delete(this);
   }
-  render(hotkeys) {
+  render(hotkeys: HotkeyMap): void {
     const plugin = this.plugin;
     const lang = plugin.ui();
     const el = this.containerEl;

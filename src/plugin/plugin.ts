@@ -1,8 +1,8 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // The plugin: commands, events, file access and the daily run.
 
-import { Plugin, TFile, normalizePath } from 'obsidian';
+import { Editor, MarkdownFileInfo, MarkdownView, Plugin, TAbstractFile, TFile, normalizePath } from 'obsidian';
 import { CHEAT_BLOCK, cheatSheetBlock } from '../core/cheat-sheet';
+import type { HotkeyMap } from '../core/cheat-sheet';
 import { LANGS, addDays, langOf, monthKey, toIso } from '../core/common';
 import { getSection, parseDaily, serializeDaily } from '../core/daily-model';
 import { addYearSkeleton, fillNewEntries, fillRoutines, forgetMonthIfAbsent, generateYearlyRest, migrateFilledHolidays, migrateFilledYearly, restoreMarks, snapshotMarks, writeOutMonth } from '../core/fill';
@@ -12,40 +12,61 @@ import { ROUTINE_KINDS, ROUTINE_SETTING, routineFilePath, routineTemplate } from
 import { parseSources, uncheckAll } from '../core/sources';
 import { applySyncMonthly, applySyncYearly, checkboxStates, diffStates } from '../core/sync';
 import { resolveUiLang, uiMonth, uiText } from '../core/ui-text';
+import type { TextVars, UiLang } from '../core/ui-text';
+import type { DailyModel, Decision, RoutineKindName, RoutineLine, Sources, YMD } from '../core/types';
 import { shouldShowWeekAlert, weekAhead, weekSignature, weekStart } from '../core/week-alert';
 import { CheatSheet } from './cheat-sheet-view';
 import { DEFAULT_SETTINGS, MAX_BACKUPS, PATH_KEYS, appLanguage, notify, todayNow } from './env';
+import type { PluginState, SavedData, Settings } from './env';
 import { ConfirmModal, MonthPickModal, RoutinePickModal, SetupModal, UndoConfirmModal, WeekAlertModal } from './modals';
+import type { WeekChoice } from './modals';
 import { ReviewModal } from './review-modal';
 import { PlainPlannerSettingTab } from './settings-tab';
 
+// What one undoable action has written so far.
+interface UndoOp {
+  label: string;
+  before: string | null;
+  after: string | null;
+  marks: ReturnType<typeof snapshotMarks>;
+}
+
 export class PlainPlannerPlugin extends Plugin {
+  override settings!: Settings;
+  state!: PluginState;
+  // Routine checkboxes of the plan as last read, to spot the ones ticked since.
+  cache = new Map<string, RoutineLine>();
+  lastRunDay: string | null = null;
+  busy = false;
+  undoOpen: UndoOp | null = null;
+  setupOpen = false;
+  cheats = new Set<CheatSheet>();
+  cheatOpen = false;
+  hotkeysMtime: number | undefined;
+  warned = new Set<string>();
+
   // Interface language and text lookup.
-  ui() {
+  ui(): UiLang {
     return resolveUiLang(this.settings.uiLanguage, appLanguage());
   }
-  t(key, vars) {
+  t(key: string, vars?: TextVars): string {
     return uiText(this.ui(), key, vars);
   }
-  say(key, vars) {
+  say(key: string, vars?: TextVars): void {
     notify(this.t(key, vars));
   }
   // Note keywords shown inside interface texts ("BEZ DATY", "WOLNE", ...).
-  noteWords() {
+  noteWords(): { undated: string; dayOff: string } {
     const l = langOf(this.settings.noteLanguage);
     return { undated: l.undated, dayOff: l.labels.WOLNE };
   }
-  dailyName() {
+  dailyName(): string {
     const f = this.file(this.settings.dailyPath);
     return f ? f.basename : this.settings.dailyPath.replace(/\.md$/, '');
   }
 
-  async onload() {
+  override async onload(): Promise<void> {
     await this.loadState();
-    this.cache = new Map();
-    this.lastRunDay = null;
-    this.busy = false;
-    this.undoOpen = null;
 
     this.addSettingTab(new PlainPlannerSettingTab(this.app, this));
     this.registerCommands();
@@ -55,24 +76,17 @@ export class PlainPlannerPlugin extends Plugin {
       menu.addItem((item) => item
         .setTitle(this.t('cmdMoveNextMonth', this.noteWords()))
         .setIcon('calendar-plus')
-        .onClick(() => this.moveSelectionToNextMonth(editor)));
+        .onClick(() => void this.moveSelectionToNextMonth(editor)));
       menu.addItem((item) => item
         .setTitle(this.t('cmdMoveBacklog', { year: todayNow().y + 1 }))
         .setIcon('archive')
-        .onClick(() => this.moveSelectionToBacklog(editor)));
+        .onClick(() => void this.moveSelectionToBacklog(editor)));
     }));
-    this.cheats = new Set();
-    this.cheatOpen = false;
     this.registerMarkdownCodeBlockProcessor(CHEAT_BLOCK, (_src, el, ctx) => ctx.addChild(new CheatSheet(el, this)));
     // Files renamed or moved inside Obsidian: follow them.
-    this.registerEvent(this.app.vault.on('rename', (f, oldPath) => this.onRename(f, oldPath)));
+    this.registerEvent(this.app.vault.on('rename', (f, oldPath) => void this.onRename(f, oldPath)));
 
-    this.app.workspace.onLayoutReady(async () => {
-      await this.refreshCache();
-      this.registerEvent(this.app.vault.on('modify', (f) => this.onModify(f)));
-      if (!this.dailyFile()) this.openSetup(true);
-      else await this.withUndo(this.t('undoStartup'), () => this.dailyRun(true));
-    });
+    this.app.workspace.onLayoutReady(() => void this.onLayoutReady());
     // Obsidian has no event for hotkey changes; it saves them to
     // hotkeys.json, so watch that file's modification time.
     this.registerInterval(window.setInterval(() => void this.checkHotkeys(), 3000));
@@ -88,11 +102,18 @@ export class PlainPlannerPlugin extends Plugin {
     }, 10 * 60 * 1000));
   }
 
+  async onLayoutReady(): Promise<void> {
+    await this.refreshCache();
+    this.registerEvent(this.app.vault.on('modify', (f) => void this.onModify(f)));
+    if (!this.dailyFile()) this.openSetup(true);
+    else await this.withUndo(this.t('undoStartup'), () => this.dailyRun(true));
+  }
+
   // Called again when the interface language changes: a command added
   // with an id already in use replaces the old one, so the palette shows
   // the new names at once.
-  registerCommands() {
-    const t = (key) => this.t(key, this.noteWords());
+  registerCommands(): void {
+    const t = (key: string) => this.t(key, this.noteWords());
     this.addCommand({
       id: 'generate-month',
       name: t('cmdGenerateMonth'),
@@ -179,20 +200,23 @@ export class PlainPlannerPlugin extends Plugin {
   // --- new routine ----------------------------------------------------------
 
   // Routines whose setting does not point to an existing file.
-  missingRoutines() {
+  missingRoutines(): RoutineKindName[] {
     return ROUTINE_KINDS.filter((k) => !this.file(this.settings[ROUTINE_SETTING[k]]));
   }
 
-  pickRoutine() {
+  pickRoutine(): void {
     const kinds = this.missingRoutines();
-    if (!kinds.length) return this.say('routineAllSet');
+    if (!kinds.length) {
+      this.say('routineAllSet');
+      return;
+    }
     new RoutinePickModal(this, kinds).open();
   }
 
   // Creates the routine file in the RUTYNY / ROUTINES folder next to the
   // daily note (or takes the file already there), sets it in the settings
   // and opens it.
-  async createRoutine(kind) {
+  async createRoutine(kind: RoutineKindName): Promise<void> {
     const vault = this.app.vault;
     const path = normalizePath(routineFilePath(kind, this.settings.noteLanguage, this.settings.dailyPath));
     const existed = !!this.file(path);
@@ -210,13 +234,13 @@ export class PlainPlannerPlugin extends Plugin {
 
   // --- setup --------------------------------------------------------------
 
-  dailyFile() {
+  dailyFile(): TFile | null {
     return this.file(this.settings.dailyPath);
   }
 
   // Asks for the daily plan note (and the language). `atStart`: run the
   // start-up work once a note is chosen.
-  openSetup(atStart) {
+  openSetup(atStart: boolean): void {
     if (this.setupOpen) return;
     this.setupOpen = true;
     const missing = this.settings.dailyPath && !this.dailyFile() ? this.settings.dailyPath : null;
@@ -238,21 +262,21 @@ export class PlainPlannerPlugin extends Plugin {
 
   // --- cheat sheet -----------------------------------------------------------
 
-  hotkeysPath() {
+  hotkeysPath(): string {
     return normalizePath(`${this.app.vault.configDir}/hotkeys.json`);
   }
 
-  async readHotkeys() {
+  async readHotkeys(): Promise<HotkeyMap> {
     const adapter = this.app.vault.adapter;
     try {
       if (!(await adapter.exists(this.hotkeysPath()))) return {};
-      return JSON.parse(await adapter.read(this.hotkeysPath())) || {};
+      return (JSON.parse(await adapter.read(this.hotkeysPath())) as HotkeyMap | null) || {};
     } catch {
       return {};
     }
   }
 
-  async checkHotkeys() {
+  async checkHotkeys(): Promise<void> {
     let mtime = 0;
     try {
       const st = await this.app.vault.adapter.stat(this.hotkeysPath());
@@ -267,13 +291,13 @@ export class PlainPlannerPlugin extends Plugin {
   }
 
   // Redraws every cheat sheet on screen (hotkeys or language changed).
-  async refreshCheatSheet() {
-    if (!this.cheats || !this.cheats.size) return;
+  async refreshCheatSheet(): Promise<void> {
+    if (!this.cheats.size) return;
     const hotkeys = await this.readHotkeys();
     for (const c of this.cheats) c.render(hotkeys);
   }
 
-  async onRename(f, oldPath) {
+  async onRename(f: TAbstractFile, oldPath: string): Promise<void> {
     let changed = false;
     // A backlog with no path of its own sits next to the daily note. Pin
     // it down before anything moves, so renaming the backlog or moving the
@@ -299,10 +323,15 @@ export class PlainPlannerPlugin extends Plugin {
 
   // --- state --------------------------------------------------------------
 
-  async loadState() {
-    const raw = (await this.loadData()) || {};
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, raw.settings || {});
-    if (!LANGS[this.settings.noteLanguage] || !(raw.settings && raw.settings.noteLanguage)) {
+  async loadState(): Promise<void> {
+    const raw = ((await this.loadData()) as SavedData | null) || {};
+    // Removed in 0.16 (nothing is filled in automatically any more) and in
+    // 0.17 (shopping Sundays are entries in the holidays file now).
+    const saved = { ...(raw.settings || {}) } as Record<string, unknown>;
+    delete saved.autoGenerate;
+    delete saved.tradingSundays;
+    this.settings = { ...DEFAULT_SETTINGS, ...saved };
+    if (!(this.settings.noteLanguage in LANGS) || !(raw.settings && raw.settings.noteLanguage)) {
       // Settings saved before the option existed come from the Polish-only
       // version, so their notes are in Polish.
       this.settings.noteLanguage = raw.settings ? 'pl' : appLanguage() === 'pl' ? 'pl' : 'en';
@@ -326,21 +355,17 @@ export class PlainPlannerPlugin extends Plugin {
       routineMonths: raw.routineMonths || legacyRoutineMonths(raw),
       undo: raw.undo || null,
     };
-    // Removed in 0.16: nothing is filled in automatically any more.
-    delete this.settings.autoGenerate;
-    // Removed in 0.17: shopping Sundays are entries in the holidays file now.
-    delete this.settings.tradingSundays;
   }
 
-  async saveState() {
+  async saveState(): Promise<void> {
     // Keep only recent "filled day" marks so data.json stays small.
     const cutoff = toIso(addDays(todayNow(), -62));
-    const keep = (set, isoOf) => {
+    const keep = (set: Set<string>, isoOf: (v: string) => string) => {
       const list = [...set].filter((v) => isoOf(v) >= cutoff).sort();
       return new Set(list);
     };
     // S|YYYY|MM-DD|text -> YYYY-MM-DD
-    const holidayIso = (k) => {
+    const holidayIso = (k: string) => {
       const [, y, md] = k.split('|');
       return `${y}-${md}`;
     };
@@ -354,7 +379,7 @@ export class PlainPlannerPlugin extends Plugin {
     const fromMonth = cutoff.slice(0, 7);
     for (const ym of Object.keys(this.state.routineMonths)) if (ym < fromMonth) delete this.state.routineMonths[ym];
     const filledDays = [...this.state.filledDays];
-    await this.saveData({
+    const data: SavedData = {
       settings: this.settings,
       filledDays,
       filledYearly: [...this.state.filledYearly].sort(),
@@ -369,22 +394,22 @@ export class PlainPlannerPlugin extends Plugin {
       weekAlert: this.state.weekAlert,
       routineMonths: this.state.routineMonths,
       undo: this.state.undo,
-    });
+    };
+    await this.saveData(data);
   }
 
   // --- files --------------------------------------------------------------
 
-  file(path) {
+  file(path: string | null | undefined): TFile | null {
     if (!path) return null;
     const f = this.app.vault.getAbstractFileByPath(normalizePath(path));
     return f instanceof TFile ? f : null;
   }
 
-  async readSources() {
+  async readSources(): Promise<Sources> {
     // Routine files are optional; one that is set but missing is reported
     // once per session (a start-up run reads them several times).
-    if (!this.warned) this.warned = new Set();
-    const read = async (p) => {
+    const read = async (p: string): Promise<string> => {
       if (!p) return '';
       const f = this.file(p);
       if (!f) {
@@ -404,8 +429,8 @@ export class PlainPlannerPlugin extends Plugin {
     return src;
   }
 
-  async backup(text) {
-    const dir = normalizePath(`${this.manifest.dir}/backups`);
+  async backup(text: string): Promise<void> {
+    const dir = normalizePath(`${this.manifest.dir ?? ''}/backups`);
     const adapter = this.app.vault.adapter;
     if (!(await adapter.exists(dir))) await adapter.mkdir(dir);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -424,7 +449,7 @@ export class PlainPlannerPlugin extends Plugin {
   // vault.process and only lands if the note is still what `fn` saw; if the
   // user edited it in between, the marks `fn` set are rolled back and the
   // whole step runs again on the new text.
-  async editDaily(fn) {
+  async editDaily<R extends { changed: boolean }>(fn: (model: DailyModel, today: YMD) => R): Promise<R | null> {
     const f = this.dailyFile();
     if (!f) {
       this.openSetup(false);
@@ -436,7 +461,7 @@ export class PlainPlannerPlugin extends Plugin {
       const marks = snapshotMarks(this.state);
       const model = parseDaily(before, today, this.settings.noteLanguage);
       const res = fn(model, today);
-      if (!res || !res.changed) return res;
+      if (!res.changed) return res;
       const after = serializeDaily(model);
       await this.backup(before);
       let written = false;
@@ -464,22 +489,22 @@ export class PlainPlannerPlugin extends Plugin {
   // Groups everything one action writes (e.g. the whole start-up run) into
   // a single undo step: the file before the first write + the memory of
   // written-out days from before the action. Nested calls join the group.
-  async withUndo(label, fn) {
+  async withUndo<T>(label: string, fn: () => Promise<T>): Promise<T> {
     if (this.undoOpen) return fn();
-    const op = { label, before: null, after: null, marks: snapshotMarks(this.state) };
+    const op: UndoOp = { label, before: null, after: null, marks: snapshotMarks(this.state) };
     this.undoOpen = op;
     try {
       return await fn();
     } finally {
       this.undoOpen = null;
-      if (op.after !== null) {
+      if (op.after !== null && op.before !== null) {
         this.state.undo = { label, at: new Date().toISOString(), before: op.before, after: op.after, marks: op.marks };
         await this.saveState();
       }
     }
   }
 
-  async undoLast() {
+  async undoLast(): Promise<void> {
     const u = this.state.undo;
     if (!u) {
       this.say('nothingToUndo');
@@ -491,7 +516,7 @@ export class PlainPlannerPlugin extends Plugin {
       return;
     }
     const current = await this.app.vault.read(f);
-    const ok = await new Promise((resolve) => new UndoConfirmModal(this, u, current !== u.after, resolve).open());
+    const ok = await new Promise<boolean>((resolve) => new UndoConfirmModal(this, u, current !== u.after, resolve).open());
     if (!ok) return;
     await this.backup(current);
     await this.app.vault.process(f, () => u.before);
@@ -503,7 +528,7 @@ export class PlainPlannerPlugin extends Plugin {
 
   // --- daily run ----------------------------------------------------------
 
-  async dailyRun(showReview) {
+  async dailyRun(showReview: boolean): Promise<void> {
     if (this.busy || !this.dailyFile()) return;
     this.busy = true;
     try {
@@ -532,7 +557,7 @@ export class PlainPlannerPlugin extends Plugin {
   // Holidays and days off from today to Sunday. Shown at
   // start-up before anything else; "OK" silences it for the rest of the week
   // (until the entries change), "Remind me tomorrow" until tomorrow.
-  async showWeekAlert(today, force) {
+  async showWeekAlert(today: YMD, force: boolean): Promise<void> {
     const src = await this.readSources();
     const days = weekAhead(src, today);
     if (!days.length) {
@@ -540,7 +565,7 @@ export class PlainPlannerPlugin extends Plugin {
       return;
     }
     if (!force && !shouldShowWeekAlert(days, this.state.weekAlert, today)) return;
-    const choice = await new Promise((resolve) => new WeekAlertModal(this, days, today, resolve).open());
+    const choice = await new Promise<WeekChoice>((resolve) => new WeekAlertModal(this, days, today, resolve).open());
     const base = { week: toIso(weekStart(today)), sig: weekSignature(days) };
     if (choice === 'ok') this.state.weekAlert = Object.assign(base, { ok: true, snoozeUntil: null });
     else if (choice === 'tomorrow') this.state.weekAlert = Object.assign(base, { ok: false, snoozeUntil: toIso(addDays(today, 1)) });
@@ -551,7 +576,7 @@ export class PlainPlannerPlugin extends Plugin {
   // Routines are filled in only on command, so a new month would quietly
   // go without them. Once a day, while the current month has none and a
   // weekly or monthly routine exists, say so. Nothing is filled in.
-  async remindRoutines(today) {
+  async remindRoutines(today: YMD): Promise<void> {
     if (this.state.routineMonths[monthKey(today.y, today.m)]) return;
     if (!this.file(this.settings.weeklyPath) && !this.file(this.settings.monthlyPath)) return;
     const iso = toIso(today);
@@ -561,7 +586,7 @@ export class PlainPlannerPlugin extends Plugin {
     this.say('routinesReminder', { month: uiMonth(this.ui(), today.m) });
   }
 
-  async resetIfNeeded(today) {
+  async resetIfNeeded(today: YMD): Promise<void> {
     const mk = monthKey(today.y, today.m);
     const yk = String(today.y);
     let changed = false;
@@ -589,11 +614,11 @@ export class PlainPlannerPlugin extends Plugin {
     if (changed) await this.saveState();
   }
 
-  async runGenerate(y, m, verbose) {
+  async runGenerate(y: number, m: number, verbose: boolean): Promise<void> {
     return this.withUndo(this.t('undoGenerateMonth', { month: uiMonth(this.ui(), m) }), () => this.doGenerate(y, m, verbose));
   }
 
-  async doGenerate(y, m, verbose) {
+  async doGenerate(y: number, m: number, verbose: boolean): Promise<void> {
     const src = await this.readSources();
     const res = await this.editDaily((model, today) => {
       if (verbose) forgetMonthIfAbsent(model, y, m, this.state);
@@ -607,11 +632,11 @@ export class PlainPlannerPlugin extends Plugin {
     else if (verbose) this.say('monthAlreadyFilled', { month });
   }
 
-  async runFillRoutines(y, m) {
+  async runFillRoutines(y: number, m: number): Promise<void> {
     return this.withUndo(this.t('undoFillRoutines', { month: uiMonth(this.ui(), m) }), () => this.doFillRoutines(y, m));
   }
 
-  async doFillRoutines(y, m) {
+  async doFillRoutines(y: number, m: number): Promise<void> {
     if (!this.file(this.settings.weeklyPath) && !this.file(this.settings.monthlyPath)) {
       this.say('noWeeklyMonthly');
       return;
@@ -631,23 +656,26 @@ export class PlainPlannerPlugin extends Plugin {
 
   // In December there is nothing left of this year, so the command offers
   // the whole next year, after asking.
-  askYearlyRest() {
+  askYearlyRest(): void {
     const today = todayNow();
-    if (today.m !== 12) return this.runYearlyRest(true);
+    if (today.m !== 12) {
+      void this.runYearlyRest(true);
+      return;
+    }
     new ConfirmModal(this.app, {
       title: this.t('yearNextTitle', { year: today.y + 1 }),
       text: this.t('yearNextText', { year: today.y + 1 }),
       ok: this.t('yearNextOk', { year: today.y + 1 }),
       cancel: this.t('cancel'),
-      onOk: () => this.runYearlyRest(true, true),
+      onOk: () => void this.runYearlyRest(true, true),
     }).open();
   }
 
-  async runYearlyRest(verbose, nextYear) {
+  async runYearlyRest(verbose: boolean, nextYear?: boolean): Promise<void> {
     return this.withUndo(this.t('undoYearlyRest'), () => this.doYearlyRest(verbose, nextYear));
   }
 
-  async doYearlyRest(verbose, nextYear) {
+  async doYearlyRest(verbose: boolean, nextYear?: boolean): Promise<void> {
     const src = await this.readSources();
     const res = await this.editDaily((model, today) => {
       // New yearly items and holidays also reach the months already in the plan.
@@ -671,7 +699,7 @@ export class PlainPlannerPlugin extends Plugin {
 
   // --- review -------------------------------------------------------------
 
-  async openReview(verbose) {
+  async openReview(verbose: boolean): Promise<void> {
     const f = this.file(this.settings.dailyPath);
     if (!f) return;
     const src = await this.readSources();
@@ -684,13 +712,13 @@ export class PlainPlannerPlugin extends Plugin {
     new ReviewModal(this.app, this, review).open();
   }
 
-  isDailyView(view) {
+  isDailyView(view: MarkdownView | MarkdownFileInfo | null): boolean {
     return !!(view && view.file && view.file.path === normalizePath(this.settings.dailyPath));
   }
 
   // Works on the editor content (not the file on disk) so unsaved typing is
   // never lost; one setValue keeps it a single undo step.
-  async moveSelectionToNextMonth(editor) {
+  async moveSelectionToNextMonth(editor: Editor): Promise<void> {
     const from = editor.getCursor('from').line;
     const to = editor.getCursor('to').line;
     const before = editor.getValue();
@@ -707,14 +735,14 @@ export class PlainPlannerPlugin extends Plugin {
     });
   }
 
-  backlogPath() {
+  backlogPath(): string {
     return normalizePath(this.settings.backlogPath || backlogDefaultPath(this.settings.dailyPath));
   }
 
   // Lines with the cursor or selection go to "# <next year>" of the backlog
   // note (created on first use). The backlog is written first, so a failed
   // write leaves TODO DAILY as it was.
-  async moveSelectionToBacklog(editor) {
+  async moveSelectionToBacklog(editor: Editor): Promise<void> {
     const from = editor.getCursor('from').line;
     const to = editor.getCursor('to').line;
     const before = editor.getValue();
@@ -734,11 +762,11 @@ export class PlainPlannerPlugin extends Plugin {
     this.say('movedToBacklog', { n: res.moved.length, file: path.replace(/\.md$/, ''), year });
   }
 
-  async applyReviewDecisions(decisions) {
+  async applyReviewDecisions(decisions: Map<string, Decision>): Promise<void> {
     return this.withUndo(this.t('undoReview'), () => this.doApplyReview(decisions));
   }
 
-  async doApplyReview(decisions) {
+  async doApplyReview(decisions: Map<string, Decision>): Promise<void> {
     const src = await this.readSources();
     const res = await this.editDaily((model, today) => {
       // Recomputed on the current file content; decisions match by item id.
@@ -754,13 +782,13 @@ export class PlainPlannerPlugin extends Plugin {
 
   // --- sync ---------------------------------------------------------------
 
-  async refreshCache() {
+  async refreshCache(): Promise<void> {
     const f = this.file(this.settings.dailyPath);
-    this.cache = f ? checkboxStates(await this.app.vault.read(f)) : new Map();
+    this.cache = f ? checkboxStates(await this.app.vault.read(f)) : new Map<string, RoutineLine>();
   }
 
-  async onModify(file) {
-    if (file.path !== normalizePath(this.settings.dailyPath)) return;
+  async onModify(file: TAbstractFile): Promise<void> {
+    if (!(file instanceof TFile) || file.path !== normalizePath(this.settings.dailyPath)) return;
     const next = checkboxStates(await this.app.vault.read(file));
     const changes = diffStates(this.cache, next);
     this.cache = next;

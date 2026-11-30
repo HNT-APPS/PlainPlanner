@@ -1,14 +1,35 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // The "Review past days" dialog.
 
-import { Modal } from 'obsidian';
+import { App, Modal } from 'obsidian';
 import { addDays, toIso } from '../core/common';
 import { ACTIONS } from '../core/review';
 import { uiMonth } from '../core/ui-text';
 import { brand, todayNow } from './env';
+import type { PlainPlannerPlugin } from './plugin';
+import type { TextVars } from '../core/ui-text';
+import type { Decision, LineType, Review, ReviewAction } from '../core/types';
 
-export const TYPE_KEY = { done: 'typeDone', routine: 'typeRoutine', holiday: 'typeHoliday', weekly: 'typeWeekly', own: 'typeOwn' };
-export const ACTION_KEY = {
+type ActionOption = [ReviewAction, string];
+// A row's dropdown; type is the line type, or 'overdue' for a yearly task.
+interface RowControl {
+  type: LineType | 'overdue';
+  blockId: string;
+  get: () => string;
+  set: (action: string) => void;
+}
+interface BulkControl {
+  sel: HTMLSelectElement;
+  pick: (c: RowControl) => boolean;
+  placeholder: HTMLOptionElement;
+}
+interface RowItem {
+  id: string;
+  type: LineType | null;
+  text: string;
+}
+
+export const TYPE_KEY: Record<LineType, string> = { done: 'typeDone', routine: 'typeRoutine', holiday: 'typeHoliday', weekly: 'typeWeekly', own: 'typeOwn' };
+export const ACTION_KEY: Record<ReviewAction, string> = {
   today: 'actionToday', tomorrow: 'actionTomorrow', date: 'actionDate', spread: 'actionSpread',
   nextMonth: 'actionNextMonth', delete: 'actionDelete', keep: 'actionKeep', later: 'actionLater', skip: 'actionSkip',
 };
@@ -17,40 +38,44 @@ export const ACTION_KEY = {
 // top, one collapsible group of weekly lines per day, a scrolling list and
 // buttons that stay visible below it.
 export class ReviewModal extends Modal {
-  constructor(app, plugin, review) {
+  plugin: PlainPlannerPlugin;
+  review: Review;
+  decisions = new Map<string, Decision>();
+  controls: RowControl[] = [];
+  bulks: BulkControl[] = [];
+  bulkUpdating = false;
+
+  constructor(app: App, plugin: PlainPlannerPlugin, review: Review) {
     super(app);
     this.plugin = plugin;
     this.review = review;
-    this.decisions = new Map();
-    this.controls = []; // { type, blockId, get(), set(action) }
-    this.bulks = []; // { sel, pick, placeholder }
   }
 
-  t(key, vars) {
+  t(key: string, vars?: TextVars): string {
     return this.plugin.t(key, vars);
   }
 
   // Each bulk dropdown shows the action its rows share, or "— mixed —"
   // once they differ (a custom date counts as different).
-  refreshBulks() {
+  refreshBulks(): void {
     for (const b of this.bulks) {
       const values = new Set(this.controls.filter(b.pick).map((c) => c.get()));
       const [only] = values;
       const shared = values.size === 1 && [...b.sel.options].some((o) => o.value && o.value === only);
       b.placeholder.text = this.t(shared ? 'bulkSet' : 'bulkMixed');
-      b.sel.value = shared ? only : '';
+      b.sel.value = shared && only !== undefined ? only : '';
     }
   }
 
   // One <select> (+ date input) bound to an item; returns its setter.
-  actionSelect(parent, item, options, def) {
+  actionSelect(parent: HTMLElement, item: RowItem, options: ActionOption[], def: ReviewAction): Pick<RowControl, 'get' | 'set'> {
     const sel = parent.createEl('select', { cls: 'dropdown' });
     for (const [value, label] of options) sel.createEl('option', { value, text: label });
     const date = parent.createEl('input', { type: 'date', cls: 'plain-planner-date' });
     date.value = toIso(addDays(todayNow(), 1));
     const sync = () => {
       date.toggle(sel.value === 'date');
-      this.decisions.set(item.id, { action: sel.value, date: date.value });
+      this.decisions.set(item.id, { action: sel.value as ReviewAction, date: date.value });
       if (!this.bulkUpdating) this.refreshBulks();
     };
     sel.addEventListener('change', sync);
@@ -59,7 +84,7 @@ export class ReviewModal extends Modal {
     sync();
     return {
       get: () => sel.value,
-      set: (action) => {
+      set: (action: string) => {
         if (!options.some(([v]) => v === action)) return;
         sel.value = action;
         sync();
@@ -67,9 +92,9 @@ export class ReviewModal extends Modal {
     };
   }
 
-  row(parent, item, options, def, blockId) {
+  row(parent: HTMLElement, item: RowItem, options: ActionOption[], def: ReviewAction, blockId: string): void {
     const row = parent.createDiv({ cls: 'plain-planner-row' });
-    row.createSpan({ cls: `plain-planner-tag plain-planner-tag-${item.type || 'routine'}`, text: this.t(TYPE_KEY[item.type] || 'typeYearly') });
+    row.createSpan({ cls: `plain-planner-tag plain-planner-tag-${item.type || 'routine'}`, text: this.t(item.type ? TYPE_KEY[item.type] : 'typeYearly') });
     row.createSpan({ cls: 'plain-planner-text', text: item.text });
     const controls = row.createDiv({ cls: 'plain-planner-controls' });
     if (item.type === 'done') {
@@ -81,7 +106,7 @@ export class ReviewModal extends Modal {
   }
 
   // "set all ..." dropdown; `pick(control)` selects which rows it changes.
-  bulk(parent, label, options, pick) {
+  bulk(parent: HTMLElement, label: string, options: ActionOption[], pick: (c: RowControl) => boolean): HTMLDivElement {
     const wrap = parent.createDiv({ cls: 'plain-planner-bulk' });
     wrap.createSpan({ text: label });
     const sel = wrap.createEl('select', { cls: 'dropdown' });
@@ -98,17 +123,17 @@ export class ReviewModal extends Modal {
     return wrap;
   }
 
-  onOpen() {
+  override onOpen(): void {
     const { contentEl } = this;
     contentEl.addClass('plain-planner-review');
     brand(contentEl);
     contentEl.createEl('h2', { text: this.t('reviewTitle') });
     const words = this.plugin.noteWords();
-    const options = (keys) => keys.map((k) => [k, this.t(ACTION_KEY[k], words)]);
+    const options = (keys: ReviewAction[]): ActionOption[] => keys.map((k): ActionOption => [k, this.t(ACTION_KEY[k], words)]);
     const dayOptions = options(ACTIONS);
     const overdueOptions = options(['later', 'today', 'tomorrow', 'date', 'spread', 'nextMonth', 'skip']);
 
-    const count = { own: 0, weekly: 0, routine: 0, holiday: 0, done: 0 };
+    const count: Record<LineType, number> = { own: 0, weekly: 0, routine: 0, holiday: 0, done: 0 };
     for (const b of this.review.blocks) for (const it of b.items) count[it.type]++;
     const parts = [this.t('sumDays', { n: this.review.blocks.length })];
     if (count.own) parts.push(this.t('sumOwn', { n: count.own }));
@@ -164,7 +189,7 @@ export class ReviewModal extends Modal {
     });
   }
 
-  onClose() {
+  override onClose(): void {
     this.contentEl.empty();
   }
 }

@@ -1,7 +1,10 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // User interface texts (English and Polish).
 
 import { langOf, pad2, weekdayOf } from './common';
+import type { YMD } from './types';
+
+export type UiLang = 'pl' | 'en';
+export type TextVars = Record<string, string | number>;
 
 // --- user interface texts -------------------------------------------------------
 
@@ -9,7 +12,7 @@ import { langOf, pad2, weekdayOf } from './common';
 // uiText. Counts are written as "label: n" so no plural forms are needed.
 // The UI language is separate from the note language (LANGS): someone may
 // use Obsidian in English and keep their notes in Polish.
-export const UI = {
+export const UI: Record<UiLang, Record<string, string>> = {
   pl: {
     cmdGenerateMonth: 'Rozpisz miesiąc',
     cmdYearlyRest: 'Rozpisz rok',
@@ -325,29 +328,29 @@ export const UI_LANG_SETTINGS = ['auto', ...Object.keys(UI)];
 
 // Interface language from the setting ('auto', 'pl', 'en') and the language
 // Obsidian runs in.
-export function resolveUiLang(setting, appLang) {
-  if (UI[setting]) return setting;
-  return UI[appLang] ? appLang : 'en';
+export function resolveUiLang(setting: string, appLang: string): UiLang {
+  if (setting in UI) return setting as UiLang;
+  return appLang in UI ? (appLang as UiLang) : 'en';
 }
 
-export function uiText(lang, key, vars) {
-  const dict = UI[lang] || UI.en;
+export function uiText(lang: string, key: string, vars?: TextVars): string {
+  const dict = UI[lang as UiLang] || UI.en;
   const s = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : UI.en[key] || key;
-  return vars ? s.replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]) : all)) : s;
+  return vars ? s.replace(/\{(\w+)\}/g, (all, k: string) => (k in vars ? String(vars[k]) : all)) : s;
 }
 
 // Month and weekday names as the interface writes them inside a sentence:
 // Polish in lower case ("listopad"), English capitalised ("November").
-export const capitalise = (s) => s.charAt(0) + s.slice(1).toLowerCase();
-export function uiMonth(lang, m) {
+export const capitalise = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();
+export function uiMonth(lang: string, m: number): string {
   const name = langOf(lang).months[m - 1];
   return lang === 'pl' ? name.toLowerCase() : capitalise(name);
 }
-export function uiWeekday(lang, wd) {
+export function uiWeekday(lang: string, wd: number): string {
   return capitalise(langOf(lang).weekdays[wd]);
 }
 // "Czwartek 26.11" / "Thursday, Nov 26" (+ " (dziś)" / " (today)").
-export function uiDayHead(lang, t, when) {
+export function uiDayHead(lang: string, t: YMD, when?: 'today' | 'tomorrow' | null): string {
   const head = uiText(lang, 'dayHead', {
     weekday: uiWeekday(lang, weekdayOf(t.y, t.m, t.d)),
     dd: pad2(t.d), mm: pad2(t.m), d: t.d, mon: uiMonth(lang, t.m).slice(0, 3),

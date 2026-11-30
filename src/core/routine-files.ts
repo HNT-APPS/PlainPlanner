@@ -1,18 +1,28 @@
-// @ts-nocheck -- typed in a later step of the TypeScript move
 // New routine files: templates and paths.
 
 import { DEFAULT_LANG, fromDate, langOf, pad2 } from './common';
+import type { LangCode, RoutineKindName, SettingItem, SettingValue, YMD } from './types';
+
+interface RoutineExamples {
+  head: string;
+  reminder: string;
+  disable: string;
+  weekly: string[];
+  monthly: string[];
+  yearly: string[];
+  holidays: string[];
+}
 
 // --- new routine files -----------------------------------------------------
 
-export const ROUTINE_KINDS = ['weekly', 'monthly', 'yearly', 'holidays'];
-export const ROUTINE_LABEL = { weekly: 'setWeeklyPath', monthly: 'setMonthlyPath', yearly: 'setYearlyPath', holidays: 'routineHolidays' };
-export const ROUTINE_SETTING = { weekly: 'weeklyPath', monthly: 'monthlyPath', yearly: 'yearlyPath', holidays: 'holidaysPath' };
+export const ROUTINE_KINDS: RoutineKindName[] = ['weekly', 'monthly', 'yearly', 'holidays'];
+export const ROUTINE_LABEL: Record<RoutineKindName, string> = { weekly: 'setWeeklyPath', monthly: 'setMonthlyPath', yearly: 'setYearlyPath', holidays: 'routineHolidays' };
+export const ROUTINE_SETTING: Record<RoutineKindName, 'weeklyPath' | 'monthlyPath' | 'yearlyPath' | 'holidaysPath'> = { weekly: 'weeklyPath', monthly: 'monthlyPath', yearly: 'yearlyPath', holidays: 'holidaysPath' };
 
 // Example block at the bottom of a new routine file, inside a comment so the
 // plugin does not read it. {work} is the work tag from the settings. The texts
 // must not contain "%%": it would close the comment around the example.
-export const ROUTINE_EXAMPLES = {
+export const ROUTINE_EXAMPLES: Record<LangCode, RoutineExamples> = {
   pl: {
     head: 'PRZYKŁAD. To tylko przykład, możesz go dowolnie usunąć (razem z linią --- nad nim).',
     reminder: 'Po każdej zmianie w tym pliku uruchom komendę „Rozpisz rutyny” i wybierz miesiąc. Dopiero wtedy zmiany trafią do {note}.',
@@ -128,13 +138,13 @@ export const ROUTINE_EXAMPLES = {
 // headings start with an empty line: "---" on line 1 would open frontmatter.
 // Weekly and monthly routine files start with a reminder on line 2 (line 1
 // stays empty: the cursor lands there and would show the comment's source).
-export function routineTemplate(kind, lang, workTag, dailyName, today) {
+export function routineTemplate(kind: RoutineKindName, lang: string, workTag?: string | null, dailyName?: string | null, today?: YMD): string {
   const t = today || fromDate(new Date());
   const date = `${pad2(t.d)}.${pad2(t.m)}.${t.y}`;
   const l = langOf(lang);
-  const ex = ROUTINE_EXAMPLES[lang] || ROUTINE_EXAMPLES[DEFAULT_LANG];
+  const ex = ROUTINE_EXAMPLES[lang as LangCode] || ROUTINE_EXAMPLES[DEFAULT_LANG];
   const work = workTag || '#praca';
-  let body;
+  let body: string[];
   if (kind === 'weekly') body = [1, 2, 3, 4, 5, 6, 0].flatMap((i) => [`## ${l.weekdays[i]}`, '']);
   else if (kind === 'yearly') body = l.months.flatMap((m) => [`## ${m}`, '']);
   else body = [''];
@@ -147,29 +157,30 @@ export function routineTemplate(kind, lang, workTag, dailyName, today) {
 }
 
 // "<folder of the daily note>/RUTYNY/RUTYNA TYGODNIOWA.md" (ROUTINES/... in English).
-export function routineFilePath(kind, lang, dailyPath) {
+export function routineFilePath(kind: RoutineKindName, lang: string, dailyPath: string | null | undefined): string {
   const l = langOf(lang);
-  const i = (dailyPath || '').lastIndexOf('/');
-  const dir = i >= 0 ? `${dailyPath.slice(0, i)}/` : '';
+  const p = dailyPath || '';
+  const i = p.lastIndexOf('/');
+  const dir = i >= 0 ? `${p.slice(0, i)}/` : '';
   return `${dir}${l.routineFolder}/${l.routineFiles[kind]}.md`;
 }
 
 // A name for a new note typed by the user -> "Name.md", or null when it can
 // not be a file name (empty, a folder separator or a character Obsidian
 // does not allow in links).
-export function noteFileName(name) {
+export function noteFileName(name: string | null | undefined): string | null {
   const n = String(name || '').trim().replace(/\.md$/i, '').trim();
   if (!n || /[\\/:*?"<>|#^[\]]/.test(n) || n.startsWith('.')) return null;
   return `${n}.md`;
 }
 
 // Settings input -> stored value (null when not acceptable).
-export function cleanSetting(item, value) {
+export function cleanSetting(item: Pick<SettingItem, 'type' | 'options' | 'min' | 'max'>, value: unknown): SettingValue | null {
   if (item.type === 'toggle') return !!value;
-  if (item.type === 'dropdown') return Object.prototype.hasOwnProperty.call(item.options, value) ? value : null;
+  if (item.type === 'dropdown') return typeof value === 'string' && Object.prototype.hasOwnProperty.call(item.options || {}, value) ? value : null;
   if (item.type === 'number') {
-    const n = typeof value === 'number' ? value : parseInt(value, 10);
-    return Number.isInteger(n) && n >= item.min && n <= item.max ? n : null;
+    const n = typeof value === 'number' ? value : parseInt(String(value), 10);
+    return Number.isInteger(n) && n >= (item.min ?? -Infinity) && n <= (item.max ?? Infinity) ? n : null;
   }
-  return String(value == null ? '' : value).trim();
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value).trim() : '';
 }
