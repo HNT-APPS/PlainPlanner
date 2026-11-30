@@ -246,6 +246,43 @@ function parseWeekly(text) {
   return map;
 }
 
+// A weekly line with a rhythm: "co 2 od 04.12.2026 Odkurzanie" /
+// "every 2 from 04.12.2026 Vacuuming" lands on every 2nd such weekday,
+// counted from the first one on or after that date (none before it). The
+// line is kept whole in the routine and its snapshot, so editing the rhythm
+// or the date is an ordinary change of the line.
+const EVERY_RE = /^(?:co|every)\s+(\d{1,2})\s+(?:od|from)\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(.+)$/i;
+function everyRule(line) {
+  const r = EVERY_RE.exec(line);
+  if (!r) return null;
+  const n = +r[1];
+  const y = +r[4];
+  const m = +r[3];
+  const d = +r[2];
+  if (n < 1 || m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m)) return null;
+  return { n, from: Date.UTC(y, m - 1, d), text: r[5].trim() };
+}
+// The weekly lines (as written in the plan) for one day of that weekday.
+function weeklyOn(list, y, m, d) {
+  const out = [];
+  for (const line of list || []) {
+    const rule = everyRule(line);
+    if (!rule) {
+      out.push(line);
+      continue;
+    }
+    const diff = Math.round((Date.UTC(y, m - 1, d) - rule.from) / 86400000);
+    // The day is always the heading's weekday, so whole weeks since the
+    // date count from the first such weekday on or after it.
+    if (diff >= 0 && Math.floor(diff / 7) % rule.n === 0) out.push(rule.text);
+  }
+  return out;
+}
+// Every text a weekly line can leave in the plan.
+function weeklyTexts(weekly) {
+  return [].concat(...weekly.values()).map((l) => (everyRule(l) || { text: l }).text);
+}
+
 function parseMonthly(text) {
   const items = [];
   splitLines(maskComments(text)).forEach((line, i) => {
@@ -803,7 +840,7 @@ function stripWorkOnDaysOff(model, src, today, state) {
       const iso = toIso({ y: s.y, m: s.m, d });
       if (state.strippedDays.has(iso)) continue;
       state.strippedDays.add(iso);
-      const work = new Set((src.weekly.get(weekdayOf(s.y, s.m, d)) || []).filter((w) => hasTag(w, src.workTag)));
+      const work = new Set(weeklyOn(src.weekly.get(weekdayOf(s.y, s.m, d)), s.y, s.m, d).filter((w) => hasTag(w, src.workTag)));
       const before = day.lines.length;
       day.lines = day.lines.filter((l) => !work.has(l.trim()));
       removed += before - day.lines.length;
@@ -896,7 +933,7 @@ function fillRoutines(model, src, y, m, today, state) {
     }
     // Repeated lines (Praca / Zakupy / Praca) are kept: count, don't dedupe.
     const seen = new Map();
-    for (const w of src.weekly.get(weekdayOf(y, m, d)) || []) {
+    for (const w of weeklyOn(src.weekly.get(weekdayOf(y, m, d)), y, m, d)) {
       if (isDayOff(day) && hasTag(w, src.workTag)) continue;
       const want = (seen.get(w) || 0) + 1;
       seen.set(w, want);
@@ -1041,8 +1078,8 @@ function applyWeeklyChange(model, src, oldSnap, state, start, onlyYm) {
       if (dateNum(s.y, s.m, d) < startN) continue;
       if (!state.filledDays.has(`${monthKey(s.y, s.m)}-${pad2(d)}`)) continue;
       const wd = weekdayOf(s.y, s.m, d);
-      const oldL = oldSnap[wd] || [];
-      const newL = src.weekly.get(wd) || [];
+      const oldL = weeklyOn(oldSnap[wd], s.y, s.m, d);
+      const newL = weeklyOn(src.weekly.get(wd), s.y, s.m, d);
       if (JSON.stringify(oldL) === JSON.stringify(newL)) continue;
       const origin = pairLists(oldL, newL, [(a, b) => a === b, (a, b) => normText(a) === normText(b)]);
       const consumed = new Set();
@@ -1264,7 +1301,7 @@ function classifyLine(line, weeklyAll) {
 
 function collectReview(model, src, today, state) {
   const todayN = dateNum(today.y, today.m, today.d);
-  const weeklyAll = new Set([].concat(...src.weekly.values()));
+  const weeklyAll = new Set(weeklyTexts(src.weekly));
   const blocks = [];
   const mkBlock = (meta, lines) => {
     const items = [];
@@ -1945,19 +1982,23 @@ const ROUTINE_LABEL = { weekly: 'setWeeklyPath', monthly: 'setMonthlyPath', year
 const ROUTINE_SETTING = { weekly: 'weeklyPath', monthly: 'monthlyPath', yearly: 'yearlyPath', holidays: 'holidaysPath' };
 
 // Example block at the bottom of a new routine file, inside a comment so the
-// plugin does not read it. {work} is the work tag from the settings.
+// plugin does not read it. {work} is the work tag from the settings. The texts
+// must not contain "%%": it would close the comment around the example.
 const ROUTINE_EXAMPLES = {
   pl: {
     head: 'PRZYKŁAD. To tylko przykład, możesz go dowolnie usunąć (razem z linią --- nad nim).',
     reminder: 'Po każdej zmianie w tym pliku uruchom komendę „Rozpisz rutyny” i wybierz miesiąc. Dopiero wtedy zmiany trafią do {note}.',
+    disable: 'Żeby wyłączyć linię bez usuwania, ustaw w niej kursor (albo zaznacz kilka linii) i naciśnij Ctrl+/ (Cmd+/ na Macu). Linia stanie się komentarzem, który wtyczka pomija. Ponowne Ctrl+/ włącza ją z powrotem.',
     weekly: [
       'Wpisz zadania pod nagłówkiem dnia tygodnia, jedno w linii. Wtyczka dopisze je do każdego takiego dnia w planie:',
       '',
       '## PONIEDZIAŁEK',
       'pranie',
       'praca {work}',
+      'co 2 od {date} odkurzanie',
       '',
       'Linie z tagiem {work} wtyczka pomija w dni wolne (tag zmienisz w ustawieniach).',
+      '„co 2 od {date}” to co drugi poniedziałek, licząc od pierwszego poniedziałku od tej daty. Datę wpisz zawsze z rokiem, zamiast 2 może być inna liczba tygodni.',
       'Po dodaniu lub zmianie zadań uruchom komendę „Rozpisz rutyny” i wybierz miesiąc. W bieżącym miesiącu zmiana obowiązuje od dziś.',
     ],
     monthly: [
@@ -2001,14 +2042,17 @@ const ROUTINE_EXAMPLES = {
   en: {
     head: 'EXAMPLE. This is only an example, delete it whenever you like (with the --- line above it).',
     reminder: 'After every change to this file, run the command "Fill in routines" and pick a month. Only then do the changes reach {note}.',
+    disable: 'To switch a line off without deleting it, put the cursor on it (or select several lines) and press Ctrl+/ (Cmd+/ on a Mac). The line becomes a comment, which the plugin skips. Press Ctrl+/ again to switch it back on.',
     weekly: [
       'Write tasks under a weekday heading, one per line. The plugin adds them to every such day in the plan:',
       '',
       '## MONDAY',
       'laundry',
       'work {work}',
+      'every 2 from {date} vacuuming',
       '',
       'Lines with the {work} tag are skipped on days off (change the tag in the settings).',
+      '"every 2 from {date}" means every second Monday, counted from the first Monday on or after that date. Always write the date with the year; any number of weeks works in place of 2.',
       'After adding or changing tasks, run the command "Fill in routines" and pick a month. In the current month the change applies from today.',
     ],
     monthly: [
@@ -2056,7 +2100,9 @@ const ROUTINE_EXAMPLES = {
 // headings start with an empty line: "---" on line 1 would open frontmatter.
 // Weekly and monthly routine files start with a reminder on line 2 (line 1
 // stays empty: the cursor lands there and would show the comment's source).
-function routineTemplate(kind, lang, workTag, dailyName) {
+function routineTemplate(kind, lang, workTag, dailyName, today) {
+  const t = today || fromDate(new Date());
+  const date = `${pad2(t.d)}.${pad2(t.m)}.${t.y}`;
   const l = langOf(lang);
   const ex = ROUTINE_EXAMPLES[lang] || ROUTINE_EXAMPLES[DEFAULT_LANG];
   const work = workTag || '#praca';
@@ -2068,7 +2114,7 @@ function routineTemplate(kind, lang, workTag, dailyName) {
     const note = dailyName || (lang === 'pl' ? 'TODO DAILY' : 'the plan');
     body = ['', `%% ${ex.reminder.replace('{note}', note)} %%`, '', ...body];
   }
-  const example = [ex.head, '', ...ex[kind]].map((line) => line.replace(/\{work\}/g, work));
+  const example = [ex.head, '', ...ex[kind], ex.disable].map((line) => line.replace(/\{work\}/g, work).replace(/\{date\}/g, date));
   return [...body, '', '---', '%%', ...example, '%%', ''].join('\n');
 }
 
@@ -2107,7 +2153,7 @@ const core = {
   ROUTINE_KINDS, routineTemplate, routineFilePath, maskComments,
   pad2, monthKey, addDays, toIso, parseIso, resolveYear,
   parseWeekly, parseMonthly, parseYearly, parseHolidays, parseSources,
-  easterOf, adventOf, weekdayRuleDate, computeCalendar, migrateFilledHolidays, stripWorkOnDaysOff, setLineChecked, uncheckAll,
+  easterOf, adventOf, weekdayRuleDate, everyRule, weeklyOn, computeCalendar, migrateFilledHolidays, stripWorkOnDaysOff, setLineChecked, uncheckAll,
   parseDaily, serializeDaily, parseRoutineLine, routinePresence,
   newState, snapshotMarks, restoreMarks, writeOutMonth, fillRoutines, generateYearlyRest, fillNewEntries, migrateFilledYearly, addYearSkeleton, addToBacklog, takeLinesForBacklog, backlogDefaultPath, yearMonths, monthHeaderInfo, forgetMonthIfAbsent,
   collectReview, reviewNeeded, applyReview, moveLinesToNextMonth,

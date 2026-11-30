@@ -952,6 +952,9 @@ test('new routine files: empty headings, the example is a comment the plugin doe
       const src = core.parseSources(kind === 'weekly' ? text : '', kind === 'monthly' ? text : '', kind === 'yearly' ? text : '', kind === 'holidays' ? text : '');
       assert.equal(src.monthly.length + src.yearly.length + src.holidays.length, 0, `${lang}/${kind}: example is not read`);
       assert.equal([...src.weekly.values()].flat().length, 0);
+      assert.match(text, /Ctrl\+\//, `${lang}/${kind}: says how to switch a line off`);
+      const example = text.slice(text.indexOf('\n---\n%%\n') + 7, -3);
+      assert.ok(!example.includes('%%'), `${lang}/${kind}: "%%" inside the example would close its comment`);
     }
   }
   const yearly = core.routineTemplate('yearly', 'en', '#work');
@@ -965,6 +968,22 @@ test('comments in routine files are skipped, line numbers kept for checkbox sync
   assert.deepEqual(items.map((i) => [i.line, i.day]), [[0, 10], [5, 14]]);
   assert.equal(core.maskComments('a %%b%% c\n%%\nd\n%%').split('\n').length, 4);
   assert.deepEqual(core.parseHolidays('%%\n24.12 Wigilia\n%%\n25.12 Boże Narodzenie').map((h) => h.text), ['Boże Narodzenie']);
+});
+
+test('a routine line switched off with a comment: monthly leaves the plan from today, yearly is not placed', () => {
+  const t = { y: 2026, m: 11, d: 12 };
+  const yearly = '## LISTOPAD\n- [ ] 20.11 Przegląd\n- [ ] Lekarz\n';
+  const pick = (model) => core.serializeDaily(model).split('\n').filter((l) => /Kopia|Czynsz|Przegląd|Lekarz/.test(l)).map((l) => l.replace(/ %%.*$/, ''));
+  const model = core.parseDaily('', t);
+  const st = core.newState();
+  core.fillRoutines(model, core.parseSources('', '- [ ] 14 Kopia\n- [ ] 20 Czynsz\n', yearly), 2026, 11, t, st);
+  assert.deepEqual(pick(model), ['- [ ] Kopia', '- [ ] Przegląd', '- [ ] Czynsz', '- [ ] Lekarz']);
+  core.fillRoutines(model, core.parseSources('', '- [ ] 14 Kopia\n%% - [ ] 20 Czynsz %%\n', yearly), 2026, 11, t, st);
+  assert.deepEqual(pick(model), ['- [ ] Kopia', '- [ ] Przegląd', '- [ ] Lekarz']);
+
+  const fresh = core.parseDaily('', t);
+  core.fillRoutines(fresh, core.parseSources('', '', '## LISTOPAD\n%% - [ ] 20.11 Przegląd %%\n- [ ] Lekarz\n'), 2026, 11, t, core.newState());
+  assert.deepEqual(pick(fresh), ['- [ ] Lekarz']);
 });
 
 test('new yearly items and holidays reach months already in the plan, deleted ones stay deleted', () => {
@@ -1021,4 +1040,63 @@ test('weekly change: a day filled in after the edit does not get the new line tw
   const twice = core.parseSources('## ŚRODA\nnauka\nkąpiel o 19:00\nkąpiel o 19:00\n## NIEDZIELA\nbieganie\nkąpiel o 19:00\n');
   core.applyWeeklyChange(model, twice, core.weeklySnapshot(core.parseSources(w2).weekly), st, dec1);
   assert.deepEqual(dec.days.get(2).lines.filter((l) => l.trim()), ['nauka', 'kąpiel o 19:00', 'kąpiel o 19:00']);
+});
+
+test('weekly rhythm: "co 2 od DD.MM.YYYY" picks every 2nd weekday from the first one on or after the date', () => {
+  assert.deepEqual(core.everyRule('co 2 od 04.12.2026 Odkurzanie'), { n: 2, from: Date.UTC(2026, 11, 4), text: 'Odkurzanie' });
+  assert.equal(core.everyRule('EVERY 3 FROM 1.1.2027 Vacuuming #praca').text, 'Vacuuming #praca');
+  assert.equal(core.everyRule('co 2 od 04.12 Odkurzanie'), null, 'the year is required');
+  assert.equal(core.everyRule('co 2 od 31.02.2027 Odkurzanie'), null, 'no such day');
+  assert.equal(core.everyRule('co 0 od 04.12.2026 Odkurzanie'), null);
+  assert.equal(core.everyRule('Odkurzanie co 2 tygodnie'), null);
+
+  const fridays = (line, year, months) => {
+    const out = [];
+    for (const m of months) {
+      for (let d = 1; d <= new Date(year, m, 0).getDate(); d++) {
+        if (new Date(year, m - 1, d).getDay() === 5 && core.weeklyOn([line, 'pranie'], year, m, d).includes('Odkurzanie')) out.push(`${d}.${m}`);
+      }
+    }
+    return out;
+  };
+  assert.deepEqual(fridays('co 2 od 04.12.2026 Odkurzanie', 2026, [11, 12]), ['4.12', '18.12'], 'nothing before the date');
+  assert.deepEqual(fridays('co 2 od 04.12.2026 Odkurzanie', 2027, [1, 2]), ['1.1', '15.1', '29.1', '12.2', '26.2'], 'no break across the year (2026 has 53 ISO weeks)');
+  assert.deepEqual(fridays('co 2 od 02.12.2026 Odkurzanie', 2026, [12]), ['4.12', '18.12'], 'a date that is not a Friday: counted from the next Friday');
+  assert.deepEqual(fridays('co 3 od 04.12.2026 Odkurzanie', 2026, [12]), ['4.12', '25.12']);
+  assert.deepEqual(core.weeklyOn(['co 2 od 04.12.2026 Odkurzanie', 'pranie'], 2026, 12, 11), ['pranie'], 'ordinary lines every week');
+});
+
+test('weekly rhythm: filled in, edited and kept off days off like any weekly line', () => {
+  const t = { y: 2026, m: 11, d: 30 };
+  const weekly = (line) => `## PIĄTEK\npranie\n${line}\n`;
+  const src = (line, holidays = '') => Object.assign(core.parseSources(weekly(line), '', '', holidays), { workTag: '#praca' });
+  const dayLines = (model, d) => model.months.get('2026-12').days.get(d).lines;
+  const model = core.parseDaily('', t);
+  const st = core.newState();
+  core.fillRoutines(model, src('co 2 od 04.12.2026 Odkurzanie'), 2026, 12, t, st);
+  assert.deepEqual(dayLines(model, 4), ['pranie', 'Odkurzanie']);
+  assert.deepEqual(dayLines(model, 11), ['pranie']);
+  assert.deepEqual(dayLines(model, 18), ['pranie', 'Odkurzanie']);
+
+  // A week later: the old Fridays lose it, the new ones get it.
+  core.fillRoutines(model, src('co 2 od 11.12.2026 Odkurzanie'), 2026, 12, t, st);
+  assert.deepEqual([4, 11, 18, 25].map((d) => dayLines(model, d).includes('Odkurzanie')), [false, true, false, true]);
+
+  // Switched off with a comment: gone from the plan.
+  core.fillRoutines(model, src('%% co 2 od 11.12.2026 Odkurzanie %%'), 2026, 12, t, st);
+  assert.deepEqual([11, 25].map((d) => dayLines(model, d)), [['pranie'], ['pranie']]);
+
+  // A work line with a rhythm stays out of a day off.
+  const fresh = core.parseDaily('', t);
+  core.fillRoutines(fresh, src('co 2 od 04.12.2026 Raport #praca', '18.12 Urlop #wolne'), 2026, 12, t, core.newState());
+  assert.ok(dayLines(fresh, 4).includes('Raport #praca'));
+  assert.ok(!dayLines(fresh, 18).includes('Raport #praca'));
+});
+
+test('weekly rhythm: the new weekly template shows it with the date it was created and it parses', () => {
+  const text = core.routineTemplate('weekly', 'pl', '#praca', 'Plan', { y: 2026, m: 11, d: 30 });
+  assert.ok(text.includes('co 2 od 30.11.2026 odkurzanie'));
+  assert.ok(core.routineTemplate('weekly', 'en', '#work', 'Plan', { y: 2027, m: 1, d: 5 }).includes('every 2 from 05.01.2027 vacuuming'));
+  const line = text.split('\n').find((l) => l.startsWith('co 2 od'));
+  assert.equal(core.everyRule(line).text, 'odkurzanie');
 });

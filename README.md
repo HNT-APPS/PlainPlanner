@@ -8,6 +8,25 @@ There are no calendar views, colors or timelines: just a simple, step-by-step li
 
 The interface and the note format will be available in English and Polish.
 
+## Every other week
+
+A line in the weekly routine can repeat every few weeks instead of every week. Start it with `every 2 from` (`co 2 od`) and a date with the year:
+
+```markdown
+## FRIDAY
+laundry
+every 2 from 04.12.2026 vacuuming
+```
+
+Vacuuming lands on every second Friday, counted from the first Friday on or after that date (4.12, 18.12, 1.01, …), and never before it. Any number of weeks works in place of 2. To move the rhythm by a week, change the date and run **Fill in routines**.
+
+## Switching a line off
+
+Routine files and the holidays file skip Obsidian comments (`%% … %%`). To pause a task or an entry without deleting it, put the cursor on its line (or select several lines) and press **Ctrl+/** (**Cmd+/** on a Mac), Obsidian's "Toggle comment". Press it again to switch the line back on.
+
+- A weekly or monthly line switched off leaves the plan from today once you run **Fill in routines**.
+- A yearly task or a holiday switched off is not added to months filled in later. Entries already in the plan stay until you delete them.
+
 ## Holidays file
 
 The plugin comes empty: you write your own routines and holidays. Create the holidays file with the command **Create a routine** → **Holidays and days off**, then run **Fill in the year**. One entry per line:

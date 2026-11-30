@@ -350,3 +350,46 @@ test('every dialog shows the plugin name', () => {
   for (const c of modals) assert.match(c, /brand\(contentEl\)/, c.split(' ')[0]);
   for (const c of pickers) assert.match(c, /setPlaceholder\(`\$\{PLUGIN_NAME\}: /, c.split(' ')[0]);
 });
+
+test('new month unticks the monthly routine, new year the yearly one; a day in the same month changes nothing', async () => {
+  const monthly = '## 1\n- [x] rachunki\n- [ ] faktura\n## 15\n  - [X] podlewanie\nnotatka [x] w tekście\n';
+  const yearly = '## STYCZEŃ\n- [x] przegląd auta\n';
+  const files = { 'TODO DAILY.md': '', 'M.md': monthly, 'Y.md': yearly };
+  const { plugin } = makePlugin(files, {
+    settings: { dailyPath: 'TODO DAILY.md', monthlyPath: 'M.md', yearlyPath: 'Y.md' },
+    lastMonthly: '2026-11', lastYearly: '2026',
+  });
+  await plugin.loadState();
+  const said = [];
+  plugin.say = (key) => { said.push(key); };
+
+  await plugin.resetIfNeeded({ y: 2026, m: 11, d: 30 });
+  assert.equal(files['M.md'], monthly, 'same month: ticks stay');
+  assert.deepEqual(said, []);
+
+  await plugin.resetIfNeeded({ y: 2026, m: 12, d: 1 });
+  assert.equal(files['M.md'], '## 1\n- [ ] rachunki\n- [ ] faktura\n## 15\n  - [ ] podlewanie\nnotatka [x] w tekście\n');
+  assert.equal(files['Y.md'], yearly, 'new month only: the yearly routine stays ticked');
+  assert.deepEqual(said, ['newMonthUnchecked']);
+  assert.equal(plugin.savedData.lastMonthly, '2026-12');
+
+  files['M.md'] = '- [x] rachunki\n';
+  await plugin.resetIfNeeded({ y: 2026, m: 12, d: 15 });
+  assert.equal(files['M.md'], '- [x] rachunki\n', 'ticked again later in December: kept');
+
+  await plugin.resetIfNeeded({ y: 2027, m: 1, d: 1 });
+  assert.equal(files['M.md'], '- [ ] rachunki\n');
+  assert.equal(files['Y.md'], '## STYCZEŃ\n- [ ] przegląd auta\n');
+  assert.deepEqual(said, ['newMonthUnchecked', 'newMonthUnchecked', 'newYearUnchecked']);
+  assert.equal(plugin.savedData.lastYearly, '2027');
+});
+
+test('first run without a stored month only remembers it, nothing is unticked', async () => {
+  const files = { 'TODO DAILY.md': '', 'M.md': '- [x] rachunki\n' };
+  const { plugin } = makePlugin(files, { settings: { dailyPath: 'TODO DAILY.md', monthlyPath: 'M.md' } });
+  await plugin.loadState();
+  plugin.say = () => { throw new Error('no notice expected'); };
+  await plugin.resetIfNeeded({ y: 2026, m: 12, d: 1 });
+  assert.equal(files['M.md'], '- [x] rachunki\n');
+  assert.equal(plugin.savedData.lastMonthly, '2026-12');
+});
