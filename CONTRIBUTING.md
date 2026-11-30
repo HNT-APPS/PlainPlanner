@@ -25,10 +25,12 @@ Please do not report security problems in public issues. Use GitHub's private vu
 1. For anything bigger than a small fix, open an issue first so we can agree on the approach.
 2. Fork the repository and create a branch from `main`.
 3. Keep the change focused: one fix or feature per pull request.
-4. Plain Planner has no build step: `main.js` is the plugin. Add or update tests in `tests/` and make sure they all pass:
+4. Plain Planner has no build step: `main.js` is the plugin. Add or update tests in `tests/`, then make sure the tests pass and the lint (the same rules as the Obsidian review bot) reports no problems:
 
    ```bash
-   node --test tests/*.test.cjs
+   npm install
+   npm test
+   npm run lint
    ```
 
 5. Describe what you changed and why in the pull request.

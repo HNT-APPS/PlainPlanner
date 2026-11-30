@@ -393,3 +393,40 @@ test('first run without a stored month only remembers it, nothing is unticked', 
   assert.equal(files['M.md'], '- [x] rachunki\n');
   assert.equal(plugin.savedData.lastMonthly, '2026-12');
 });
+
+test('new month without routines filled in: a reminder once a day, none once they are filled in', async () => {
+  const weekly = '## PONIEDZIAŁEK\nnauka\n## WTOREK\n## ŚRODA\n## CZWARTEK\n## PIĄTEK\n## SOBOTA\n## NIEDZIELA\n';
+  const files = { 'TODO DAILY.md': '', 'W.md': weekly };
+  const { plugin } = makePlugin(files, { settings: { dailyPath: 'TODO DAILY.md', weeklyPath: 'W.md', uiLanguage: 'pl' } });
+  await plugin.loadState();
+  plugin.backup = async () => {};
+  plugin.settings.weekAlert = false;
+  const said = [];
+  plugin.say = (key, vars) => { said.push([key, vars]); };
+
+  await plugin.dailyRun(false);
+  const reminders = () => said.filter(([k]) => k === 'routinesReminder');
+  assert.equal(reminders().length, 1);
+  assert.match(plugin.t('routinesReminder', reminders()[0][1]), /^\S+ nie ma jeszcze rozpisanych rutyn .*„Rozpisz rutyny”/);
+  assert.equal(files['TODO DAILY.md'], '', 'only a reminder: nothing is filled in');
+
+  await plugin.dailyRun(false);
+  assert.equal(reminders().length, 1, 'not again the same day');
+
+  plugin.state.routineReminder = '2000-01-01';
+  const t = new Date();
+  await plugin.doFillRoutines(t.getFullYear(), t.getMonth() + 1);
+  await plugin.dailyRun(false);
+  assert.equal(reminders().length, 1, 'routines filled in: no reminder');
+});
+
+test('no reminder without a weekly or monthly routine', async () => {
+  const { plugin } = makePlugin({ 'TODO DAILY.md': '' });
+  await plugin.loadState();
+  plugin.backup = async () => {};
+  plugin.settings.weekAlert = false;
+  const said = [];
+  plugin.say = (key) => { said.push(key); };
+  await plugin.dailyRun(false);
+  assert.ok(!said.includes('routinesReminder'));
+});

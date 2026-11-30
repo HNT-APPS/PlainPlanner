@@ -1616,6 +1616,7 @@ const UI = {
     noWeeklyMonthly: 'nie ma rutyny tygodniowej ani miesięcznej. Utworzysz ją komendą „Utwórz rutynę”.',
     newEntriesAdded: 'nowe wpisy z rutyny rocznej i świąt dodane do planu: {n}.',
     newMonthUnchecked: 'nowy miesiąc – rutyna miesięczna odznaczona.',
+    routinesReminder: '{month} nie ma jeszcze rozpisanych rutyn tygodniowych i miesięcznych. Uruchom komendę „Rozpisz rutyny”.',
     newYearUnchecked: 'nowy rok – rutyna roczna odznaczona.',
     monthFilled: '{month} – nowe dni: {days}, dodane zadania: {added}.',
     monthAlreadyFilled: '{month} jest już rozpisany, nic nie dodano.',
@@ -1774,6 +1775,7 @@ const UI = {
     noWeeklyMonthly: 'there is no weekly or monthly routine yet. Create one with "Create a routine".',
     newEntriesAdded: 'new entries from the yearly routine and holidays added to the plan: {n}.',
     newMonthUnchecked: 'new month – monthly routine unchecked.',
+    routinesReminder: '{month} has no weekly and monthly routines filled in yet. Run the command "Fill in routines".',
     newYearUnchecked: 'new year – yearly routine unchecked.',
     monthFilled: '{month} – new days: {days}, tasks added: {added}.',
     monthAlreadyFilled: '{month} is already filled in, nothing added.',
@@ -2503,6 +2505,7 @@ if (obsidian) {
         legacyYearlyMonths: raw.placedYearly ? [] : raw.filledYearly || [],
         lastMonthly: raw.lastMonthly || null,
         lastYearly: raw.lastYearly || null,
+        routineReminder: raw.routineReminder || null,
         weekAlert: raw.weekAlert || null,
         routineMonths: raw.routineMonths || legacyRoutineMonths(raw),
         undo: raw.undo || null,
@@ -2546,6 +2549,7 @@ if (obsidian) {
         placedYearly: [...this.state.placedYearly].sort(),
         lastMonthly: this.state.lastMonthly,
         lastYearly: this.state.lastYearly,
+        routineReminder: this.state.routineReminder,
         weekAlert: this.state.weekAlert,
         routineMonths: this.state.routineMonths,
         undo: this.state.undo,
@@ -2701,6 +2705,7 @@ if (obsidian) {
           await this.saveState();
         }
         await this.resetIfNeeded(today);
+        await this.remindRoutines(today);
       } finally {
         this.busy = false;
       }
@@ -2725,6 +2730,19 @@ if (obsidian) {
       else if (choice === 'tomorrow') this.state.weekAlert = Object.assign(base, { ok: false, snoozeUntil: toIso(addDays(today, 1)) });
       else return; // closed with X / Esc: ask again next time
       await this.saveState();
+    }
+
+    // Routines are filled in only on command, so a new month would quietly
+    // go without them. Once a day, while the current month has none and a
+    // weekly or monthly routine exists, say so. Nothing is filled in.
+    async remindRoutines(today) {
+      if (this.state.routineMonths[monthKey(today.y, today.m)]) return;
+      if (!this.file(this.settings.weeklyPath) && !this.file(this.settings.monthlyPath)) return;
+      const iso = toIso(today);
+      if (this.state.routineReminder === iso) return;
+      this.state.routineReminder = iso;
+      await this.saveState();
+      this.say('routinesReminder', { month: uiMonth(this.ui(), today.m) });
     }
 
     async resetIfNeeded(today) {

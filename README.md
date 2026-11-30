@@ -2,11 +2,87 @@
 
 > **Work in progress.** Not yet released or listed in the Obsidian community plugins.
 
-Plain Planner builds a plain-text plan for every day in a single note. It fills each day with tasks from your weekly, monthly and yearly routines, adds holidays and marks days off, then helps you decide what to do with the tasks you did not finish.
+Po polsku: [README.pl.md](README.pl.md)
 
-There are no calendar views, colors or timelines: just a simple, step-by-step list of what to do today.
+**Plain Planner is for you if you want to see at a glance what you have to do today, and to spread your tasks over the days of the week, the months and the whole year.**
 
-The interface and the note format will be available in English and Polish.
+It is not for you if you love rich interfaces, pretty calendars, emoji on everything and long descriptions, or if you like to plan every day down to the minute. Life is unpredictable, and a minute-by-minute schedule rarely survives until lunch. Plain Planner helps you decide what you want to do today, and when something does not get done, move it to another day.
+
+It is built around three things:
+
+1. **See clearly what is on today.** One note, one heading per day, a plain list of tasks.
+2. **Manage it simply, as often as you like.** Move, change and delete tasks freely, and work out your own rules of the game.
+3. **Combine the recurring with the one-off.** Things that come back every week, every month or once a year sit next to the ones you want to do just once.
+
+After years of trying different methods, this is the only one that has given me a real sense of control over my responsibilities. That is why I built it.
+
+## How it works
+
+Plain Planner builds a plain-text plan for every day in a single note. It fills each day with tasks from your weekly, monthly and yearly routines, adds holidays and marks days off, then helps you decide what to do with the tasks you did not finish. There are no calendar views, colors or timelines. The interface and the note format are available in English and Polish.
+
+## Installation
+
+Plain Planner is not in the community plugin list yet.
+
+- **Manual:** download `main.js`, `manifest.json` and `styles.css` from the latest release, put them in `<your vault>/.obsidian/plugins/plain-planner/`, then enable **Plain Planner** in **Settings → Community plugins**.
+- **BRAT:** beta versions will be installable with the [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin from `HNT-APPS/PlainPlanner`.
+
+## Getting started
+
+1. On first start the plugin asks for the name of your plan note and the language (English or Polish). It creates the note with a small command cheat sheet at the top. You can delete the cheat sheet.
+2. Run **Create a routine** and pick the weekly, monthly or yearly routine, or the holidays file. The file is created in a `ROUTINES` folder next to your plan, with an example at the bottom. Write your tasks above the `---` line.
+3. **Fill in a month:** every day of the chosen month, with holidays, days off, yearly tasks and the NO DATE block.
+4. **Fill in routines:** weekly and monthly tasks for the chosen month (from today in the current month). Run it again after every change to the weekly or monthly routine.
+5. **Fill in the year:** the remaining months of the year, with holidays, days off, yearly tasks and NO DATE blocks. In December it offers the whole next year.
+6. **Start the day** (also runs when Obsidian starts and when the date changes): unticks the monthly routine in a new month and the yearly one in a new year, and reminds you when the current month has no routines filled in yet. At start-up it also opens **Review past days**, where you decide what to do with the tasks you did not finish (you can turn that off in the settings).
+
+Nothing is written into your plan without a command: you decide when a month or its routines are filled in. **Undo the last fill-in** takes back the last command.
+
+## The plan note
+
+One note holds the whole plan, month by month:
+
+```markdown
+## **DECEMBER 2026**
+### 01.12 TUESDAY
+- [ ] Pay the rent
+laundry
+### 02.12 WEDNESDAY
+work #work
+### NO DATE
+- [ ] Plan the holidays
+```
+
+It is ordinary Markdown: add, move and delete lines as you like. Tasks from the monthly and yearly routines end with a hidden comment, so ticking one in the plan ticks it in the routine too. Text above the plan, or below it under your own `#` or `##` heading, is left alone.
+
+## Routines
+
+**Weekly:** tasks under a weekday heading, one per line. They are added to every such day.
+
+```markdown
+## MONDAY
+laundry
+work #work
+```
+
+Lines with your work tag (set in the settings) are skipped on days off.
+
+**Monthly:** one task per line, with the day of the month. Day 31 goes to the last day of a shorter month. A task already ticked this month is not added again.
+
+```markdown
+- [ ] 10 Pay the rent
+- [ ] 28 Pay the phone bill
+```
+
+**Yearly:** tasks under a month heading. With a `DD.MM` date they go to that day, without one to the month's NO DATE block.
+
+```markdown
+## MARCH
+- [ ] 15.03 Car inspection
+- [ ] Plan the holidays
+```
+
+Routine files may be written in English or Polish, whatever the language of your plan.
 
 ## Every other week
 
@@ -128,6 +204,10 @@ NIEDZIELA PRZED 24.12 Niedziela handlowa
 ```
 
 </details>
+
+## Tips
+
+Managing a plan in a text editor is quicker with a few Obsidian settings: hotkeys for **Delete paragraph**, **Move line up** and **Move line down**, **Show line number**, and **Readable line length** turned off so the plan uses the full width. Set them up however suits you.
 
 ## Contributing
 
