@@ -15,6 +15,18 @@ const YEARLY = '**LISTOPAD:**\n- [ ] 05.11 Urodziny\n- [ ] Lekarz\n**GRUDZIEŃ:*
 const src = () => core.parseSources(WEEKLY, MONTHLY, YEARLY);
 const T = { y: 2026, m: 11, d: 12 };
 
+// The Polish shopping Sunday preset from the README, written with weekday rules.
+const PL_SHOPPING = [
+  'OSTATNIA NIEDZIELA 01 Niedziela handlowa',
+  'WIELKANOC-7 Niedziela handlowa',
+  'OSTATNIA NIEDZIELA 04 Niedziela handlowa',
+  'OSTATNIA NIEDZIELA 06 Niedziela handlowa',
+  'OSTATNIA NIEDZIELA 08 Niedziela handlowa',
+  'NIEDZIELA PRZED 24.12-14 Niedziela handlowa',
+  'NIEDZIELA PRZED 24.12-7 Niedziela handlowa',
+  'NIEDZIELA PRZED 24.12 Niedziela handlowa',
+].join('\n');
+
 test('round trip keeps content and fixes missing weekday', () => {
   const text = '### 12.11 CZWARTEK\nfoo\n\n### 13.11\nbar\n\n## **GRUDZIEŃ**\n### 03.12 \nbaz\n';
   const out = core.serializeDaily(core.parseDaily(text, T));
@@ -93,7 +105,7 @@ test('fill in a month: every day with holidays, yearly routines and BEZ DATY; ro
 });
 
 test('days deleted by hand can be filled in again; lines deleted from a day stay away', () => {
-  const s = core.parseSources(WEEKLY, MONTHLY, YEARLY, '');
+  const s = core.parseSources(WEEKLY, MONTHLY, YEARLY, PL_SHOPPING);
   const st = core.newState();
   const model = core.parseDaily('', T);
   core.fillRoutines(model, s, 2026, 12, T, st);
@@ -104,10 +116,10 @@ test('days deleted by hand can be filled in again; lines deleted from a day stay
   core.fillRoutines(model, s, 2026, 11, T, st);
   const d14 = model.months.get('2026-11').days.get(14);
   d14.lines = d14.lines.filter((l) => l !== 'zakupy');
-  // "Fill in the year" brings back shopping Sundays and dated yearly items.
+  // "Fill in the year" brings back holiday entries and dated yearly items.
   core.generateYearlyRest(model, s, T, st);
   let out = core.serializeDaily(model);
-  assert.match(out, /### 06\.12 NIEDZIELA - HANDLOWA\n/);
+  assert.match(out, /### 06\.12 NIEDZIELA\nNiedziela handlowa/);
   assert.match(out, /### 24\.12 CZWARTEK\n- \[ \] Wigilia/);
   // "Fill in a month" writes out every day again, "Fill in routines" the routines.
   assert.equal(core.writeOutMonth(model, s, 2026, 12, T, st).days, 31 - 4); // 3 shopping Sundays + 24.12 are back already
@@ -190,7 +202,7 @@ test('fill in the year in December: all of next year', () => {
   assert.equal(core.yearMonths(dec, true).length, 12);
   const model = core.parseDaily('', dec);
   const st = core.newState();
-  core.generateYearlyRest(model, Object.assign(src(), { tradingSundays: false }), dec, st, true);
+  core.generateYearlyRest(model, src(), dec, st, true);
   core.addYearSkeleton(model, dec, true);
   assert.equal(core.addYearSkeleton(model, dec, true), 0, 'second run adds nothing');
   const out = core.serializeDaily(model);
@@ -202,7 +214,7 @@ test('fill in the year in December: all of next year', () => {
 test('yearly rest fills only later months, once', () => {
   const model = core.parseDaily('', T);
   const st = core.newState();
-  const s = Object.assign(src(), { tradingSundays: false });
+  const s = src();
   assert.equal(core.generateYearlyRest(model, s, T, st), 2);
   assert.equal(core.generateYearlyRest(model, s, T, st), 0);
   const full = core.fillRoutines(model, src(), 2026, 12, T, st);
@@ -356,12 +368,40 @@ test('Easter and Advent dates', () => {
   assert.deepEqual(core.adventOf(2027), { y: 2027, m: 11, d: 28 });
 });
 
-test('shopping Sundays 2025 and 2026', () => {
-  const iso = (y) => core.tradingSundays(y, new Set([core.toIso(core.easterOf(y))])).map(core.toIso).sort();
-  assert.deepEqual(iso(2025), ['2025-01-26', '2025-04-13', '2025-04-27', '2025-06-29', '2025-08-31', '2025-12-07', '2025-12-14', '2025-12-21']);
-  assert.deepEqual(iso(2026), ['2026-01-25', '2026-03-29', '2026-04-26', '2026-06-28', '2026-08-30', '2026-12-06', '2026-12-13', '2026-12-20']);
-  // a holiday on the last Sunday pushes it a week earlier
-  assert.deepEqual(core.tradingSundays(2026, new Set(['2026-04-26'])).map(core.toIso)[1], '2026-04-19');
+const shoppingDays = (y) => core.computeCalendar(y, core.parseHolidays(PL_SHOPPING)).events.map((e) => core.toIso(e.t)).sort();
+
+test('shopping Sundays from the preset: 2025 and 2026', () => {
+  assert.deepEqual(shoppingDays(2025), ['2025-01-26', '2025-04-13', '2025-04-27', '2025-06-29', '2025-08-31', '2025-12-07', '2025-12-14', '2025-12-21']);
+  assert.deepEqual(shoppingDays(2026), ['2026-01-25', '2026-03-29', '2026-04-26', '2026-06-28', '2026-08-30', '2026-12-06', '2026-12-13', '2026-12-20']);
+  // Christmas Eve on a Sunday (2028): the three Sundays before it.
+  assert.deepEqual(shoppingDays(2028).slice(-3), ['2028-12-03', '2028-12-10', '2028-12-17']);
+});
+
+test('weekday rules: nth, last, before a date, offsets, both languages', () => {
+  const h = core.parseHolidays([
+    '2 NIEDZIELA 05 Dzień Matki (USA)',
+    '4 THURSDAY 11 Thanksgiving',
+    'LAST SUNDAY 03 Clocks go forward',
+    'OSTATNI PONIEDZIAŁEK 05 Memorial Day',
+    'SUNDAY BEFORE 25.12+1 Day after',
+    '5 NIEDZIELA 02 Rzadka',
+    '- [ ] 1. SOBOTA 06 Przegląd roweru',
+    'NIEDZIELA 05 not a rule',
+    '6 NIEDZIELA 05 no sixth',
+    'OSTATNIA NIEDZIELA 13 bad month',
+  ].join('\n'));
+  assert.equal(h.length, 7);
+  const cal = (y) => core.computeCalendar(y, h).events.map((e) => [core.toIso(e.t), e.text, e.task]);
+  assert.deepEqual(cal(2026), [
+    ['2026-05-10', 'Dzień Matki (USA)', false],
+    ['2026-11-26', 'Thanksgiving', false],
+    ['2026-03-29', 'Clocks go forward', false],
+    ['2026-05-25', 'Memorial Day', false],
+    ['2026-12-21', 'Day after', false],
+    ['2026-06-06', 'Przegląd roweru', true],
+  ]);
+  // A fifth Sunday of February only in some years.
+  assert.ok(cal(2032).some(([iso, text]) => iso === '2032-02-29' && text === 'Rzadka'));
 });
 
 test('holiday file parsing: tasks, offsets, bullets, junk ignored', () => {
@@ -374,13 +414,13 @@ test('holiday file parsing: tasks, offsets, bullets, junk ignored', () => {
   assert.equal(h.find((x) => x.text === 'Urodziny Ani').task, false);
 });
 
-test('labels: WOLNE from #wolne, HANDLOWA for shopping Sundays', () => {
-  const cal = core.computeCalendar(2026, core.parseHolidays(HOLIDAYS), true);
+test('labels: WOLNE from #wolne only', () => {
+  const cal = core.computeCalendar(2026, core.parseHolidays(HOLIDAYS));
   assert.equal(cal.labels.get('2026-11-11'), 'WOLNE');
   assert.equal(cal.labels.get('2026-04-05'), 'WOLNE');
   assert.equal(cal.labels.get('2026-06-04'), 'WOLNE');
-  assert.equal(cal.labels.get('2026-12-20'), 'HANDLOWA');
-  assert.equal(core.computeCalendar(2026, [], false).labels.size, 0);
+  assert.equal(cal.labels.get('2026-12-20'), undefined);
+  assert.equal(core.computeCalendar(2026, []).labels.size, 0);
 });
 
 test('generate with holidays: info on top, tasks at bottom, labels in headings, past holidays skipped', () => {
@@ -393,7 +433,7 @@ test('generate with holidays: info on top, tasks at bottom, labels in headings, 
   assert.match(out, /### 13\.11 PIĄTEK\nUrodziny Ani %%rutyna:S:2026:11-13%%\nmoje\n/);
   assert.match(out, /### 29\.11 NIEDZIELA\nI Niedziela Adwentu %%rutyna:S:2026:11-29%%\nbieganie/);
   assert.match(out, /### 01\.12 WTOREK\n- \[ \] Kup prezenty %%rutyna:S:2026:12-01%%/);
-  assert.match(out, /### 06\.12 NIEDZIELA - HANDLOWA\n/);
+  assert.doesNotMatch(out, /HANDLOWA/); // no built-in shopping Sundays
   assert.match(out, /### 25\.12 PIĄTEK - WOLNE\nBoże Narodzenie #wolne #nakazane %%rutyna:S:2026:12-25%%/);
   assert.match(out, /### 29\.12 WTOREK\n- \[ \] Zaplanuj sylwestra %%rutyna:S:2026:12-29%%/);
   // idempotent, and labels survive a round trip
@@ -404,7 +444,7 @@ test('generate with holidays: info on top, tasks at bottom, labels in headings, 
   const full = core.serializeDaily(again);
   assert.equal((full.match(/Boże Narodzenie/g) || []).length, 1);
   assert.match(full, /### 25\.12 PIĄTEK - WOLNE/);
-  assert.match(full, /### 20\.12 NIEDZIELA - HANDLOWA/);
+  assert.match(full, /### 20\.12 NIEDZIELA\n/);
 });
 
 test('full month generation labels new days, keeps user labels', () => {
@@ -413,7 +453,7 @@ test('full month generation labels new days, keeps user labels', () => {
   core.fillRoutines(model, srcH(), 2026, 12, dec1, core.newState());
   const out = core.serializeDaily(model);
   assert.match(out, /### 13\.12 NIEDZIELA - moja notatka\n/);
-  assert.match(out, /### 20\.12 NIEDZIELA - HANDLOWA\n/);
+  assert.match(out, /### 20\.12 NIEDZIELA\n/);
   assert.match(out, /### 26\.12 SOBOTA\n/);
 });
 
@@ -503,7 +543,7 @@ test('holiday added to the file later shows up; a deleted one does not come back
   core.generateYearlyRest(model, srcW('25.12 Boże Narodzenie #wolne\n20.12 Urodziny Ani'), T, st);
   const out = core.serializeDaily(model);
   assert.doesNotMatch(out, /Boże Narodzenie/);
-  assert.match(out, /### 20\.12 NIEDZIELA - HANDLOWA\nUrodziny Ani/);
+  assert.match(out, /### 20\.12 NIEDZIELA\nUrodziny Ani/);
 });
 
 test('migration from the old per-month gate marks those months as placed', () => {
@@ -606,10 +646,10 @@ test('week alert: today..Sunday, events without tags, labels, tasks', () => {
     ['2026-11-19', 'WOLNE', [['Święto X', false]]],
     ['2026-11-21', '', [['Kup kwiaty', true]]],
   ]);
-  // Sunday: only Sunday itself; shopping Sunday label across a month boundary
-  const days2 = core.weekAhead(core.parseSources('', '', '', ''), { y: 2026, m: 12, d: 20 });
-  assert.deepEqual(days2.map((d) => [d.iso, d.label]), [['2026-12-20', 'HANDLOWA']]);
-  const days3 = core.weekAhead(core.parseSources('', '', '', '01.12 Grudzień'), { y: 2026, m: 11, d: 30 });
+  // Sunday: only Sunday itself; entries across a month boundary
+  const days2 = core.weekAhead(core.parseSources('', '', '', PL_SHOPPING), { y: 2026, m: 12, d: 20 });
+  assert.deepEqual(days2.map((d) => [d.iso, d.label, d.events.map((e) => e.text)]), [['2026-12-20', '', ['Niedziela handlowa']]]);
+  const days3 = core.weekAhead(core.parseSources('', '', '', '01.12 Grudzień\n' + PL_SHOPPING), { y: 2026, m: 11, d: 30 });
   assert.deepEqual(days3.map((d) => d.iso), ['2026-12-01', '2026-12-06']);
 });
 
@@ -955,7 +995,7 @@ test('upgrade: yearly items of months filled before 0.15 count as placed', () =>
   const st = core.newState();
   const model = core.parseDaily('## **GRUDZIEŃ 2026**\n### BEZ DATY\n', T);
   core.migrateFilledYearly(src(), ['2026-12'], st);
-  const noTrading = (y) => Object.assign(core.parseSources('', '', y), { tradingSundays: false });
+  const noTrading = (y) => core.parseSources('', '', y);
   assert.equal(core.fillNewEntries(model, noTrading(YEARLY), T, st), 0);
   const more = YEARLY.replace('- [ ] Cele\n', '- [ ] Cele\n- [ ] Nowe\n');
   assert.equal(core.fillNewEntries(model, noTrading(more), T, st), 1);

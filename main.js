@@ -297,12 +297,55 @@ const HOLIDAY_RE = new RegExp(
   '(?:\\s*-\\s*(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}))?\\.?)?' +
   '|(WIELKANOC|ADWENT|EASTER|ADVENT))\\s*([+-]\\s*\\d+)?\\s+(.+)$', 'i');
 const validDM = (d, m) => +m >= 1 && +m <= 12 && +d >= 1 && +d <= 31;
+// A weekday counted in a month or before a date, for holidays that move:
+// "OSTATNIA NIEDZIELA 03" / "LAST SUNDAY 03" (last Sunday of March),
+// "2 NIEDZIELA 05" / "2 SUNDAY 05" (second Sunday of May),
+// "NIEDZIELA PRZED 24.12" / "SUNDAY BEFORE 24.12" (last Sunday before that day).
+// An offset may follow, as with dates: "NIEDZIELA PRZED 24.12-7".
+const WEEKDAY_RULE_RE = new RegExp(
+  '^(?:(OSTATNI[AE]?|LAST|[1-5])\\.?\\s+(\\p{L}+)\\s+(\\d{1,2})' +
+  '|(\\p{L}+)\\s+(?:PRZED|BEFORE)\\s+(\\d{1,2})\\.(\\d{1,2})\\.?)' +
+  '\\s*([+-]\\s*\\d+)?\\s+(.+)$', 'iu');
+
+// The base date of a weekday rule in year y, or null when that year has no
+// such day (a fifth Sunday, say).
+function weekdayRuleDate(base, y) {
+  if (base.kind === 'nth') {
+    const last = daysInMonth(y, base.m);
+    let d;
+    if (base.n < 0) {
+      d = last;
+      while (weekdayOf(y, base.m, d) !== base.wd) d--;
+    } else {
+      d = 1 + ((base.wd - weekdayOf(y, base.m, 1) + 7) % 7) + 7 * (base.n - 1);
+      if (d > last) return null;
+    }
+    return { y, m: base.m, d };
+  }
+  let t = addDays({ y, m: base.m, d: Math.min(base.d, daysInMonth(y, base.m)) }, -1);
+  while (weekdayOf(t.y, t.m, t.d) !== base.wd) t = addDays(t, -1);
+  return t;
+}
 
 function parseHolidays(text) {
   const items = [];
   for (const raw of splitLines(maskComments(text))) {
     if (headingText(raw) !== null) continue;
     const task = /^\s*[-*+]\s+\[[^\]]\]\s+/.test(raw);
+    const w = WEEKDAY_RULE_RE.exec(stripBullet(raw));
+    if (w) {
+      const wd = weekdayFromName(w[2] || w[4]);
+      const offset = w[7] ? +w[7].replace(/\s/g, '') : 0;
+      if (wd >= 0 && w[1] && +w[3] >= 1 && +w[3] <= 12) {
+        const n = /^\d$/.test(w[1]) ? +w[1] : -1;
+        items.push({ base: { kind: 'nth', n, wd, m: +w[3] }, end: null, offset, text: w[8].trim(), task });
+        continue;
+      }
+      if (wd >= 0 && !w[1] && validDM(w[5], w[6])) {
+        items.push({ base: { kind: 'before', wd, d: +w[5], m: +w[6] }, end: null, offset, text: w[8].trim(), task });
+        continue;
+      }
+    }
     const m = HOLIDAY_RE.exec(stripBullet(raw));
     if (!m) continue;
     let base;
@@ -347,27 +390,8 @@ function adventOf(y) {
   return addDays({ y, m: 12, d: 25 }, -(w === 0 ? 7 : w) - 21);
 }
 
-// Polish shopping Sundays (rules as of 2025): last Sunday of January, April,
-// June and August (moved a week earlier if it is a holiday), the Sunday before
-// Easter and the three Sundays before Christmas Eve.
-function tradingSundays(y, offIso) {
-  const out = [];
-  for (const m of [1, 4, 6, 8]) {
-    let d = daysInMonth(y, m);
-    while (weekdayOf(y, m, d) !== 0) d--;
-    let t = { y, m, d };
-    while (offIso.has(toIso(t))) t = addDays(t, -7);
-    out.push(t);
-  }
-  out.push(addDays(easterOf(y), -7));
-  let t = { y, m: 12, d: 23 };
-  while (weekdayOf(t.y, t.m, t.d) !== 0) t = addDays(t, -1);
-  for (let i = 0; i < 3; i++) out.push(addDays(t, -7 * i));
-  return out;
-}
-
-// All holiday entries and heading labels (WOLNE / HANDLOWA) of year y.
-function computeCalendar(y, holidays, withTrading) {
+// All holiday entries and day-off labels (WOLNE) of year y.
+function computeCalendar(y, holidays) {
   const events = [];
   const off = new Set();
   for (const h of holidays) {
@@ -375,7 +399,9 @@ function computeCalendar(y, holidays, withTrading) {
     let base;
     if (h.base.kind === 'easter') base = easterOf(y);
     else if (h.base.kind === 'advent') base = adventOf(y);
+    else if (h.base.kind === 'nth' || h.base.kind === 'before') base = weekdayRuleDate(h.base, y);
     else base = { y, m: h.base.m, d: Math.min(h.base.d, daysInMonth(y, h.base.m)) };
+    if (!base) continue;
     const t = addDays(base, h.offset);
     // A range is shown on its first day; with #wolne / #dayoff every day of it is off.
     const days = [t];
@@ -394,13 +420,6 @@ function computeCalendar(y, holidays, withTrading) {
   }
   const labels = new Map();
   for (const iso of off) labels.set(iso, 'WOLNE');
-  if (withTrading) {
-    off.add(toIso(easterOf(y)));
-    for (const t of tradingSundays(y, off)) {
-      const iso = toIso(t);
-      labels.set(iso, labels.has(iso) ? `${labels.get(iso)} - HANDLOWA` : 'HANDLOWA');
-    }
-  }
   return { events, labels };
 }
 
@@ -410,7 +429,7 @@ function calendarForMonth(src, y, m) {
   const events = [];
   const labels = new Map();
   for (const yy of [y - 1, y, y + 1]) {
-    const cal = computeCalendar(yy, src.holidays || [], src.tradingSundays !== false);
+    const cal = computeCalendar(yy, src.holidays || []);
     for (const e of cal.events) if (e.t.y === y && e.t.m === m) events.push(e);
     for (const [iso, l] of cal.labels) if (iso.startsWith(monthKey(y, m))) labels.set(iso, l);
   }
@@ -423,7 +442,6 @@ function parseSources(weeklyText, monthlyText, yearlyText, holidaysText) {
     monthly: parseMonthly(monthlyText || ''),
     yearly: parseYearly(yearlyText || ''),
     holidays: parseHolidays(holidaysText || ''),
-    tradingSundays: true,
     workTag: '#praca',
   };
 }
@@ -712,8 +730,8 @@ function prependLine(lines, line) {
 const holidayKey = (ev) => routineKey('S', String(ev.t.y), `${pad2(ev.t.m)}-${pad2(ev.t.d)}`, ev.text);
 
 // Holidays of month m (in year y) from the ŚWIĘTA file: info lines go to the
-// top of their day, task lines (checkboxes) to the bottom; days off and
-// shopping Sundays get a heading label. Every entry and label is placed only
+// top of their day, task lines (checkboxes) to the bottom; days off get a
+// heading label. Every entry and label is placed only
 // once (state.placedHolidays / state.labeledDays), so entries added to the
 // file later still show up, while ones you delete never come back.
 function fillHolidays(model, src, y, m, today, state, present) {
@@ -795,9 +813,9 @@ function stripWorkOnDaysOff(model, src, today, state) {
 }
 
 // "Fill in a month": every remaining day of month m (today onwards; all of a
-// later month) gets its heading, plus holidays, day-off / shopping Sunday
-// labels, yearly routines and the undated block. Weekly and monthly routines
-// are left to fillRoutines. A day that already got its routines
+// later month) gets its heading, plus holidays, day-off labels, yearly
+// routines and the undated block. Weekly and monthly routines are left to
+// fillRoutines. A day that already got its routines
 // (state.filledDays) is left alone, so one deleted from the note stays away.
 function writeOutMonth(model, src, y, m, today, state) {
   const todayN = dateNum(today.y, today.m, today.d);
@@ -1189,7 +1207,7 @@ function weekStart(t) {
   return addDays(t, -((weekdayOf(t.y, t.m, t.d) + 6) % 7));
 }
 
-// Entries from the ŚWIĘTA file and WOLNE / HANDLOWA days from today up to
+// Entries from the ŚWIĘTA file and days off from today up to
 // Sunday, one record per day that has anything.
 function weekAhead(src, today) {
   const wd = weekdayOf(today.y, today.m, today.d);
@@ -1555,7 +1573,7 @@ const UI = {
     writeConflict: 'plik zmieniał się w trakcie zapisu, nic nie zmieniono. Spróbuj ponownie.',
     nothingToUndo: 'nie ma czego cofać.',
     undone: 'cofnięto „{label}”. Możesz rozpisać jeszcze raz.',
-    noHolidaysThisWeek: 'w tym tygodniu nie ma świąt ani niedziel handlowych.',
+    noHolidaysThisWeek: 'w tym tygodniu nie ma świąt ani dni wolnych.',
     routinesFilled: '{month} – rutyny tygodniowe i miesięczne: zmienione miejsca: {n}.',
     routinesUpToDate: '{month} – rutyny są aktualne, nic nie zmieniono.',
     noWeeklyMonthly: 'nie ma rutyny tygodniowej ani miesięcznej. Utworzysz ją komendą „Utwórz rutynę”.',
@@ -1654,12 +1672,10 @@ const UI = {
     setBacklogPathDesc: 'Zadania na kolejne lata, pod nagłówkami „# 2027”, „# 2028”. Puste: BACKLOG.md obok pliku planu dnia. Plik powstaje przy pierwszym przeniesieniu.',
     setWorkTag: 'Tag pomijany w dni wolne',
     setWorkTagDesc: 'Linie rutyny tygodniowej z tym tagiem nie trafiają do dni oznaczonych „- {dayOff}”. Puste = nie pomijaj.',
-    setTradingSundays: 'Niedziele handlowe',
-    setTradingSundaysDesc: 'Dopisuje „- {shopping}” w nagłówku niedziel handlowych.',
     setSpreadDays: '„{spread}” – na ile dni',
     setSpreadDaysDesc: 'Zadania z tą opcją trafiają po kolei na dziś i kolejne dni (1–31).',
     setWeekAlert: 'Przypomnienie o świętach w tym tygodniu',
-    setWeekAlertDesc: 'Przy starcie pokazuje święta, dni wolne i niedziele handlowe od dziś do niedzieli.',
+    setWeekAlertDesc: 'Przy starcie pokazuje wpisy z pliku świąt i dni wolne od dziś do niedzieli.',
     setAutoReview: 'Przegląd zaległych dni przy starcie',
     setAutoReviewDesc: 'Wyłącz, jeśli wolisz uruchamiać go komendą lub skrótem klawiszowym.',
   },
@@ -1715,7 +1731,7 @@ const UI = {
     writeConflict: 'the file changed while saving, nothing was changed. Please try again.',
     nothingToUndo: 'nothing to undo.',
     undone: 'undid "{label}". You can fill in again.',
-    noHolidaysThisWeek: 'no holidays or shopping Sundays this week.',
+    noHolidaysThisWeek: 'no holidays or days off this week.',
     routinesFilled: '{month} – weekly and monthly routines: places changed: {n}.',
     routinesUpToDate: '{month} – the routines are up to date, nothing changed.',
     noWeeklyMonthly: 'there is no weekly or monthly routine yet. Create one with "Create a routine".',
@@ -1814,12 +1830,10 @@ const UI = {
     setBacklogPathDesc: 'Tasks for later years, under "# 2027", "# 2028" headings. Empty: BACKLOG.md next to the daily note. The file is created on the first move.',
     setWorkTag: 'Tag skipped on days off',
     setWorkTagDesc: 'Weekly routine lines with this tag are left out of days marked "- {dayOff}". Empty = do not skip.',
-    setTradingSundays: 'Shopping Sundays',
-    setTradingSundaysDesc: 'Adds "- {shopping}" to the heading of shopping Sundays (Poland).',
     setSpreadDays: '"{spread}" – number of days',
     setSpreadDaysDesc: 'Tasks with this option go to today and the following days in turn (1–31).',
     setWeekAlert: 'Reminder about holidays this week',
-    setWeekAlertDesc: 'At start-up, shows holidays, days off and shopping Sundays from today to Sunday.',
+    setWeekAlertDesc: 'At start-up, shows entries from the holidays file and days off from today to Sunday.',
     setAutoReview: 'Review past days at start-up',
     setAutoReviewDesc: 'Turn off if you prefer to open it with a command or a hotkey.',
   },
@@ -1973,10 +1987,12 @@ const ROUTINE_EXAMPLES = {
       '11.07.2027 Wesele Ani',
       '01.08-14.08 Urlop #wolne',
       'WIELKANOC+60 Boże Ciało #wolne',
+      'OSTATNIA NIEDZIELA 10 Zmiana czasu na zimowy',
       '- [ ] 20.12 Kup prezenty',
       '',
       'DD.MM to data co roku, DD.MM.RRRR tylko w tym roku, DD.MM-DD.MM zakres dni.',
       'WIELKANOC i ADWENT (pierwsza niedziela Adwentu) można przesunąć o dni, np. WIELKANOC+60 albo ADWENT-1.',
+      'Dzień tygodnia w miesiącu: OSTATNIA NIEDZIELA 03 to ostatnia niedziela marca, 2 NIEDZIELA 05 druga niedziela maja, NIEDZIELA PRZED 24.12 ostatnia niedziela przed tym dniem. Też z przesunięciem, np. NIEDZIELA PRZED 24.12-7.',
       'Tag #wolne oznacza dzień wolny: nagłówek dnia w planie dostaje „- WOLNE”, a linie z tagiem {work} są wtedy pomijane.',
       'Wpis zaczynający się od - [ ] jest zadaniem do odhaczenia, pozostałe są informacją.',
       'Po dodaniu nowych wpisów uruchom komendę „Rozpisz rok”. Wtyczka dopisze je do miesięcy, które są już w planie.',
@@ -2022,10 +2038,12 @@ const ROUTINE_EXAMPLES = {
       '11.07.2027 Anna\'s wedding',
       '01.08-14.08 Holiday leave #dayoff',
       'EASTER-2 Good Friday #dayoff',
+      '4 THURSDAY 11 Thanksgiving',
       '- [ ] 20.12 Buy presents',
       '',
       'DD.MM is a date every year, DD.MM.YYYY only that year, DD.MM-DD.MM a range of days.',
       'EASTER and ADVENT (the first Sunday of Advent) can be shifted by days, e.g. EASTER+60 or ADVENT-1.',
+      'A weekday in a month: LAST SUNDAY 03 is the last Sunday of March, 2 SUNDAY 05 the second Sunday of May, SUNDAY BEFORE 24.12 the last Sunday before that day. Shifts work too, e.g. SUNDAY BEFORE 24.12-7.',
       'The #dayoff tag marks a day off: its heading in the plan gets "- DAY OFF" and lines with the {work} tag are skipped.',
       'An entry starting with - [ ] is a task to tick off, the others are information.',
       'After adding new entries, run the command "Fill in the year". The plugin adds them to the months already in the plan.',
@@ -2089,7 +2107,7 @@ const core = {
   ROUTINE_KINDS, routineTemplate, routineFilePath, maskComments,
   pad2, monthKey, addDays, toIso, parseIso, resolveYear,
   parseWeekly, parseMonthly, parseYearly, parseHolidays, parseSources,
-  easterOf, adventOf, tradingSundays, computeCalendar, migrateFilledHolidays, stripWorkOnDaysOff, setLineChecked, uncheckAll,
+  easterOf, adventOf, weekdayRuleDate, computeCalendar, migrateFilledHolidays, stripWorkOnDaysOff, setLineChecked, uncheckAll,
   parseDaily, serializeDaily, parseRoutineLine, routinePresence,
   newState, snapshotMarks, restoreMarks, writeOutMonth, fillRoutines, generateYearlyRest, fillNewEntries, migrateFilledYearly, addYearSkeleton, addToBacklog, takeLinesForBacklog, backlogDefaultPath, yearMonths, monthHeaderInfo, forgetMonthIfAbsent,
   collectReview, reviewNeeded, applyReview, moveLinesToNextMonth,
@@ -2122,7 +2140,6 @@ if (obsidian) {
     yearlyPath: '',
     holidaysPath: '',
     backlogPath: '',
-    tradingSundays: true,
     workTag: '#praca',
     autoReview: true,
     weekAlert: true,
@@ -2152,7 +2169,7 @@ if (obsidian) {
     // Note keywords shown inside interface texts ("BEZ DATY", "WOLNE", ...).
     noteWords() {
       const l = langOf(this.settings.noteLanguage);
-      return { undated: l.undated, dayOff: l.labels.WOLNE, shopping: l.labels.HANDLOWA };
+      return { undated: l.undated, dayOff: l.labels.WOLNE };
     }
     dailyName() {
       const f = this.file(this.settings.dailyPath);
@@ -2446,6 +2463,8 @@ if (obsidian) {
       };
       // Removed in 0.16: nothing is filled in automatically any more.
       delete this.settings.autoGenerate;
+      // Removed in 0.17: shopping Sundays are entries in the holidays file now.
+      delete this.settings.tradingSundays;
     }
 
     async saveState() {
@@ -2515,7 +2534,6 @@ if (obsidian) {
         await read(this.settings.yearlyPath),
         await read(this.settings.holidaysPath),
       );
-      src.tradingSundays = this.settings.tradingSundays;
       src.workTag = (this.settings.workTag || '').trim();
       return src;
     }
@@ -2644,7 +2662,7 @@ if (obsidian) {
     }
 
     // New month: untick the monthly routine. New year: untick the yearly one.
-    // Holidays, days off and shopping Sundays from today to Sunday. Shown at
+    // Holidays and days off from today to Sunday. Shown at
     // start-up before anything else; "OK" silences it for the rest of the week
     // (until the entries change), "Remind me tomorrow" until tomorrow.
     async showWeekAlert(today, force) {
@@ -3352,7 +3370,6 @@ if (obsidian) {
         heading: t('headBehaviour'),
         items: [
           { key: 'workTag', type: 'text', name: t('setWorkTag'), desc: t('setWorkTagDesc'), placeholder: '#praca' },
-          { key: 'tradingSundays', type: 'toggle', name: t('setTradingSundays'), desc: t('setTradingSundaysDesc') },
           { key: 'spreadDays', type: 'number', name: t('setSpreadDays'), desc: t('setSpreadDaysDesc'), min: 1, max: 31 },
           { key: 'weekAlert', type: 'toggle', name: t('setWeekAlert'), desc: t('setWeekAlertDesc') },
           { key: 'autoReview', type: 'toggle', name: t('setAutoReview'), desc: t('setAutoReviewDesc') },

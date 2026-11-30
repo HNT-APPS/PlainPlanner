@@ -8,6 +8,108 @@ There are no calendar views, colors or timelines: just a simple, step-by-step li
 
 The interface and the note format will be available in English and Polish.
 
+## Holidays file
+
+The plugin comes empty: you write your own routines and holidays. Create the holidays file with the command **Create a routine** → **Holidays and days off**, then run **Fill in the year**. One entry per line:
+
+| Entry | Meaning |
+|---|---|
+| `24.12 Christmas Eve` | every year on that day |
+| `11.07.2027 Anna's wedding` | only in that year |
+| `01.08-14.08 Holiday leave #dayoff` | a range of days |
+| `EASTER-2 Good Friday` | days from Easter (`ADVENT` = first Sunday of Advent) |
+| `LAST SUNDAY 03 Clocks go forward` | the last Sunday of March |
+| `4 THURSDAY 11 Thanksgiving` | the fourth Thursday of November |
+| `SUNDAY BEFORE 24.12-7 …` | the last Sunday before 24.12, minus 7 days |
+| `- [ ] 20.12 Buy presents` | a task to tick off instead of information |
+
+`#dayoff` (`#wolne`) marks a day off: its heading gets "- DAY OFF" and lines with your work tag are skipped on it. Polish keywords work as well (`WIELKANOC`, `ADWENT`, `OSTATNIA NIEDZIELA 03`, `2 NIEDZIELA 05`, `NIEDZIELA PRZED 24.12`).
+
+### Preset: Poland, Catholic holidays
+
+A ready file for Polish users: public holidays and days off, Catholic feasts (`#nakazane` is just a tag for holy days of obligation, the plugin does not treat it in any special way), other popular days, shopping Sundays and examples of birthdays, a holiday leave and preparation tasks. Copy it into your holidays file, replace the examples with your own and run **Fill in the year**. Presets for other countries are not planned, but the same entries work for any calendar.
+
+<details>
+<summary>ŚWIĘTA.md</summary>
+
+```markdown
+## STAŁE
+01.01 Świętej Bożej Rodzicielki, Nowy Rok #wolne #nakazane
+06.01 Objawienie Pańskie (Trzech Króli) #wolne #nakazane
+02.02 Ofiarowanie Pańskie (Matki Bożej Gromnicznej)
+01.05 Święto Pracy, św. Józefa Robotnika #wolne
+03.05 NMP Królowej Polski, Święto Konstytucji 3 Maja #wolne
+15.08 Wniebowzięcie NMP #wolne #nakazane
+01.11 Wszystkich Świętych #wolne #nakazane
+02.11 Dzień Zaduszny
+11.11 Narodowe Święto Niepodległości #wolne
+08.12 Niepokalane Poczęcie NMP (uroczystość)
+24.12 Wigilia Bożego Narodzenia #wolne
+25.12 Boże Narodzenie #wolne #nakazane
+26.12 Drugi dzień Bożego Narodzenia #wolne
+
+## RUCHOME
+WIELKANOC-46 Środa Popielcowa (post ścisły)
+WIELKANOC-7 Niedziela Palmowa
+WIELKANOC-3 Wielki Czwartek
+WIELKANOC-2 Wielki Piątek (post ścisły)
+WIELKANOC-1 Wielka Sobota
+WIELKANOC Zmartwychwstanie Pańskie, Wielkanoc #wolne #nakazane
+WIELKANOC+1 Poniedziałek Wielkanocny #wolne
+WIELKANOC+42 Wniebowstąpienie Pańskie #nakazane
+WIELKANOC+49 Zesłanie Ducha Świętego #wolne #nakazane
+WIELKANOC+60 Boże Ciało #wolne #nakazane
+ADWENT-7 Jezusa Chrystusa Króla Wszechświata
+ADWENT I Niedziela Adwentu
+WIELKANOC-52 Tłusty Czwartek
+WIELKANOC+7 Niedziela Miłosierdzia Bożego
+WIELKANOC+56 Najświętszej Trójcy
+
+## INNE
+21.01 Dzień Babci
+22.01 Dzień Dziadka
+14.02 Walentynki
+08.03 Dzień Kobiet
+26.05 Dzień Matki
+01.06 Dzień Dziecka
+23.06 Dzień Ojca
+30.11 Andrzejki
+06.12 Mikołajki
+OSTATNIA NIEDZIELA 03 Zmiana czasu na letni
+OSTATNIA NIEDZIELA 10 Zmiana czasu na zimowy
+
+## NIEDZIELE HANDLOWE
+OSTATNIA NIEDZIELA 01 Niedziela handlowa
+WIELKANOC-7 Niedziela handlowa
+OSTATNIA NIEDZIELA 04 Niedziela handlowa
+OSTATNIA NIEDZIELA 06 Niedziela handlowa
+OSTATNIA NIEDZIELA 08 Niedziela handlowa
+NIEDZIELA PRZED 24.12-14 Niedziela handlowa
+NIEDZIELA PRZED 24.12-7 Niedziela handlowa
+NIEDZIELA PRZED 24.12 Niedziela handlowa
+%% W 2038 r. ostatnia niedziela kwietnia to Wielkanoc: niedziela handlowa wypada wtedy tydzień wcześniej, razem z Palmową. Wpis z 25.04.2038 usuń z planu. %%
+
+## URODZINY I ROCZNICE
+12.03 Urodziny Anny
+05.09 Urodziny Piotra
+14.06 Rocznica ślubu
+
+## URLOPY (z rokiem, żeby nie powtarzały się co roku)
+03.08.2027-14.08.2027 Urlop #wolne
+
+## PRZYGOTOWANIA
+- [ ] 25.12-24 Zaplanuj wyjazd na święta, kup prezenty
+- [ ] WIELKANOC-4 Zakupy na Wielkanoc
+- [ ] 01.11-3 Znicze i kwiaty na groby
+- [ ] 12.03-3 Kup prezent dla Anny
+- [ ] 05.09-3 Kup prezent dla Piotra
+- [ ] 14.06-7 Rocznica ślubu: prezent, rezerwacja
+- [ ] 06.12-5 Prezenty na Mikołajki
+- [ ] 26.05-3 Prezent na Dzień Matki
+```
+
+</details>
+
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, follow [SECURITY.md](SECURITY.md).
