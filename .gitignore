@@ -19,3 +19,6 @@ TEST-BRAT/
 
 # Screenshots from the directory review (private)
 REVIEW/
+
+# Built from src/ by esbuild (published only as a release file)
+main.js

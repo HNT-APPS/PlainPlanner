@@ -1,13 +1,11 @@
-// Run: node --test tests/*.test.cjs  (main.js is copied to a .cjs file so it loads as CommonJS even inside a "type": "module" package)
+// Run: npm test  (builds main.js from src/, then runs the tests against it)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plain-planner-'));
-fs.copyFileSync(path.join(__dirname, '../main.js'), path.join(tmp, 'main.cjs'));
-const { core } = require(path.join(tmp, 'main.cjs'));
+const { core } = require('./load.cjs');
 
 const WEEKLY = '## PONIEDZIAŁEK\nnauka\n## WTOREK\ntrening\n## ŚRODA\nodkurzanie\n## CZWARTEK\n## PIĄTEK\n## SOBOTA\nzakupy\n## NIEDZIELA\nbieganie\n';
 const MONTHLY = '- [x] 01 Faktura\n- [ ] 14 Kopia zapasowa\n- [ ] 28 Kopia zapasowa\n- [ ] 31 Koniec miesiąca\n';

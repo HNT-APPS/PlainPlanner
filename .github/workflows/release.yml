@@ -1,5 +1,6 @@
 # Push a tag equal to the version in manifest.json (e.g. 0.19.0, no "v")
 # to publish a release with the files Obsidian and BRAT download.
+# main.js is built here from src/ (npm test runs the build).
 name: Release
 
 on:
@@ -31,10 +32,11 @@ jobs:
           fi
           node -e "if (!require('./versions.json')['$version']) { console.error('versions.json has no entry for $version'); process.exit(1); }"
 
-      - name: Test and lint
+      - name: Build, test and lint
         run: |
           npm ci
           npm test
+          npm run typecheck
           npm run lint
 
       - name: Attest the release files

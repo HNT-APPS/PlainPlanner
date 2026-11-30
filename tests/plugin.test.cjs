@@ -1,33 +1,11 @@
-// Run: node --test tests/*.test.cjs  (loads main.js with a minimal stand-in for the `obsidian` module)
+// Run: npm test  (builds main.js from src/, then loads it with a minimal stand-in for the `obsidian` module)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plain-planner-plugin-'));
-const stubDir = path.join(tmp, 'node_modules', 'obsidian');
-fs.mkdirSync(stubDir, { recursive: true });
-fs.writeFileSync(path.join(stubDir, 'index.js'), `
-const notices = [];
-class Plugin { constructor(app, manifest) { this.app = app; this.manifest = manifest; } }
-class PluginSettingTab { constructor(app, plugin) { this.app = app; this.plugin = plugin; } }
-class Modal {}
-class SuggestModal {}
-class FuzzySuggestModal {}
-class Setting {}
-class MarkdownRenderChild { constructor(el) { this.containerEl = el; } }
-class Notice { constructor(msg) { notices.push(msg); } }
-class TFile { constructor(path) { this.path = path; this.basename = path.replace(/\\.md$/, ''); this.extension = 'md'; } }
-const normalizePath = (p) => p;
-const stub = { Plugin, PluginSettingTab, Modal, SuggestModal, FuzzySuggestModal, MarkdownRenderChild, Setting, Notice, TFile, normalizePath, notices };
-stub.appLanguage = 'en';
-stub.getLanguage = () => stub.appLanguage;
-module.exports = stub;
-`);
-fs.copyFileSync(path.join(__dirname, '../main.js'), path.join(tmp, 'main.cjs'));
-const PlainPlannerPlugin = require(path.join(tmp, 'main.cjs'));
-const obsidianStub = require(stubDir);
+const { PlainPlannerPlugin, PlainPlannerSettingTab, obsidianStub } = require('./load.cjs');
 const { TFile } = obsidianStub;
 global.window = { setInterval: () => 0 };
 const d = new Date();
@@ -104,7 +82,7 @@ test('editDaily keeps an edit made during the write and runs again on it', async
 test('settings: declarative definitions cover every setting, saving keeps plugin state', async () => {
   const { plugin } = makePlugin({}, { settings: { spreadDays: 5 }, filledDays: [TODAY] });
   await plugin.loadState();
-  const tab = new PlainPlannerPlugin.PlainPlannerSettingTab(plugin.app, plugin);
+  const tab = new PlainPlannerSettingTab(plugin.app, plugin);
   const keys = tab.getSettingDefinitions().flatMap((g) => g.items.map((i) => i.control.key)).sort();
   assert.deepEqual(keys, Object.keys(plugin.settings).sort());
   assert.equal(tab.getControlValue('spreadDays'), 5);
@@ -158,7 +136,7 @@ test('interface language: notices and settings use it', async () => {
   obsidianStub.notices.length = 0;
   await plugin.undoLast();
   assert.deepEqual(obsidianStub.notices, ['Plain Planner: nothing to undo.']);
-  const tab = new PlainPlannerPlugin.PlainPlannerSettingTab(plugin.app, plugin);
+  const tab = new PlainPlannerSettingTab(plugin.app, plugin);
   const groups = tab.getSettingDefinitions();
   assert.equal(groups[0].heading, 'Files');
   assert.equal(groups[0].items[0].name, 'Interface language');
@@ -342,8 +320,9 @@ test('fill in a month writes out the days; fill in routines adds the weekly rout
 });
 
 test('every dialog shows the plugin name', () => {
-  const src = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
-  const classes = src.split(/\n  class /).slice(1);
+  const files = fs.readdirSync(path.join(__dirname, '../src'), { recursive: true }).filter((f) => f.endsWith('.ts'));
+  const src = files.map((f) => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8')).join('\n');
+  const classes = src.split(/\n\s*(?:export\s+)?class /).slice(1);
   const modals = classes.filter((c) => /^\w+ extends Modal\b/.test(c));
   const pickers = classes.filter((c) => /^\w+ extends SuggestModal\b/.test(c));
   assert.ok(modals.length >= 5 && pickers.length >= 2);

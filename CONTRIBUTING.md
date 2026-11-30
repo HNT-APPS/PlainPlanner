@@ -25,13 +25,16 @@ Please do not report security problems in public issues. Use GitHub's private vu
 1. For anything bigger than a small fix, open an issue first so we can agree on the approach.
 2. Fork the repository and create a branch from `main`.
 3. Keep the change focused: one fix or feature per pull request.
-4. Plain Planner has no build step: `main.js` is the plugin. Add or update tests in `tests/`, then make sure the tests pass and the lint (the same rules as the Obsidian review bot) reports no problems:
+4. The source is TypeScript in `src/`; `main.js` is built from it with esbuild and is not committed. Add or update tests in `tests/`, then make sure the tests pass, the types check and the lint (the same rules as the Obsidian review bot) reports no problems:
 
    ```bash
    npm install
-   npm test
+   npm test            # builds main.js, then runs the tests
+   npm run typecheck
    npm run lint
    ```
+
+   `npm run dev` rebuilds on every change, and `npm run install-dev -- "<path to a vault>"` copies the built plugin into a vault for testing.
 
 5. Describe what you changed and why in the pull request.
 
@@ -55,4 +58,4 @@ You are free to fork Plain Planner under the terms of the license. If you publis
 
 ## Releases (maintainer)
 
-Bump `version` in `manifest.json`, add it to `versions.json`, commit, then push a tag equal to the version, without a `v` (e.g. `git tag -m 0.19.0 0.19.0 && git push origin 0.19.0`). The Release workflow checks the tag, runs the tests and the lint, and publishes `main.js`, `manifest.json` and `styles.css`.
+Bump `version` in `manifest.json`, add it to `versions.json`, commit, then push a tag equal to the version, without a `v` (e.g. `git tag -m 0.19.0 0.19.0 && git push origin 0.19.0`). The Release workflow checks the tag, builds `main.js`, runs the tests, the type check and the lint, and publishes `main.js`, `manifest.json` and `styles.css`.
