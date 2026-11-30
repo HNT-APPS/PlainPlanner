@@ -24,8 +24,8 @@ Plain Planner builds a plain-text plan for every day in a single note. It fills 
 
 Plain Planner is not in the community plugin list yet.
 
-- **Manual:** download `main.js`, `manifest.json` and `styles.css` from the latest release, put them in `<your vault>/.obsidian/plugins/plain-planner/`, then enable **Plain Planner** in **Settings → Community plugins**.
-- **BRAT:** beta versions will be installable with the [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin from `HNT-APPS/PlainPlanner`.
+- **BRAT (beta):** install the [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin, run its command **Add a beta plugin for testing**, enter `HNT-APPS/PlainPlanner`, then enable **Plain Planner** in **Settings → Community plugins**. BRAT keeps it up to date.
+- **Manual:** download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/HNT-APPS/PlainPlanner/releases/latest), put them in `<your vault>/.obsidian/plugins/plain-planner/`, then enable **Plain Planner** in **Settings → Community plugins**.
 
 ## Getting started
 

@@ -52,3 +52,7 @@ You keep the copyright to your contribution. If you do not agree with these term
 ## Name and forks
 
 You are free to fork Plain Planner under the terms of the license. If you publish a fork, please use your own name for it and make clear that it is not the official plugin (see the README).
+
+## Releases (maintainer)
+
+Bump `version` in `manifest.json`, add it to `versions.json`, commit, then push a tag equal to the version, without a `v` (e.g. `git tag 0.19.0 && git push origin 0.19.0`). The Release workflow checks the tag, runs the tests and the lint, and publishes `main.js`, `manifest.json` and `styles.css`.

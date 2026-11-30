@@ -24,8 +24,8 @@ Plain Planner tworzy w jednej notatce zwykły, tekstowy plan na każdy dzień. W
 
 Plain Planner nie jest jeszcze w katalogu wtyczek.
 
-- **Ręcznie:** pobierz `main.js`, `manifest.json` i `styles.css` z najnowszego wydania, umieść je w `<twój vault>/.obsidian/plugins/plain-planner/`, a potem włącz **Plain Planner** w **Ustawienia → Wtyczki społeczności** (Community plugins).
-- **BRAT:** wersje beta będzie można zainstalować wtyczką [BRAT](https://github.com/TfTHacker/obsidian42-brat) z `HNT-APPS/PlainPlanner`.
+- **BRAT (beta):** zainstaluj wtyczkę [BRAT](https://github.com/TfTHacker/obsidian42-brat), uruchom jej komendę **Add a beta plugin for testing**, wpisz `HNT-APPS/PlainPlanner`, a potem włącz **Plain Planner** w **Ustawienia → Wtyczki społeczności** (Community plugins). BRAT będzie ją aktualizować.
+- **Ręcznie:** pobierz `main.js`, `manifest.json` i `styles.css` z [najnowszego wydania](https://github.com/HNT-APPS/PlainPlanner/releases/latest), umieść je w `<twój vault>/.obsidian/plugins/plain-planner/`, a potem włącz **Plain Planner** w **Ustawienia → Wtyczki społeczności** (Community plugins).
 
 ## Pierwsze kroki
 
