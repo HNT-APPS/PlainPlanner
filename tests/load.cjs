@@ -22,6 +22,7 @@ const normalizePath = (p) => p;
 const stub = { Plugin, PluginSettingTab, Modal, SuggestModal, FuzzySuggestModal, MarkdownRenderChild, Setting, Notice, TFile, normalizePath, notices };
 stub.appLanguage = 'en';
 stub.getLanguage = () => stub.appLanguage;
+stub.requireApiVersion = () => true;
 module.exports = stub;
 `);
 // .cjs so it loads as CommonJS whatever the package type.

@@ -409,3 +409,22 @@ test('no reminder without a weekly or monthly routine', async () => {
   await plugin.dailyRun(false);
   assert.ok(!said.includes('routinesReminder'));
 });
+
+test('Obsidian older than 1.8.7 (no getLanguage): a fresh install uses English notes', async () => {
+  const before = obsidianStub.requireApiVersion;
+  obsidianStub.appLanguage = 'pl';
+  obsidianStub.requireApiVersion = (v) => v !== '1.8.7';
+  try {
+    const { plugin } = makePlugin({}, {});
+    await plugin.loadState();
+    assert.equal(plugin.settings.noteLanguage, 'en');
+  } finally {
+    obsidianStub.requireApiVersion = before;
+    obsidianStub.appLanguage = 'en';
+  }
+  const { plugin } = makePlugin({}, {});
+  obsidianStub.appLanguage = 'pl';
+  await plugin.loadState();
+  obsidianStub.appLanguage = 'en';
+  assert.equal(plugin.settings.noteLanguage, 'pl', 'newer Obsidian in Polish: Polish notes');
+});

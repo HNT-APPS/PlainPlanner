@@ -1,6 +1,6 @@
 // Shared constants, types and helpers of the Obsidian part.
 
-import { Notice, Platform, getLanguage } from 'obsidian';
+import { Notice, Platform, getLanguage, requireApiVersion } from 'obsidian';
 import { fromDate } from '../core/common';
 import type { WeekAlertState } from '../core/week-alert';
 import type { LangCode, Marks, MonthlySnapshot, PlanState, RoutineMonth, WeeklySnapshot, YMD } from '../core/types';
@@ -9,7 +9,7 @@ export const isMac = (): boolean => !!(Platform && Platform.isMacOS);
 
 // Note language for a fresh install: Polish when Obsidian runs in Polish
 // (getLanguage exists since 1.8.7), English otherwise.
-export const appLanguage = (): string => (typeof getLanguage === 'function' ? getLanguage() : 'en');
+export const appLanguage = (): string => (requireApiVersion('1.8.7') ? getLanguage() : 'en');
 
 export interface Settings {
   uiLanguage: string;
