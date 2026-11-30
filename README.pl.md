@@ -30,11 +30,11 @@ Plain Planner nie jest jeszcze w katalogu wtyczek.
 ## Pierwsze kroki
 
 1. Przy pierwszym uruchomieniu wtyczka pyta o nazwę notatki z planem i język (polski lub angielski). Tworzy notatkę z małą ściągą komend na górze. Ściągę możesz usunąć.
-2. Uruchom **Utwórz rutynę** i wybierz rutynę tygodniową, miesięczną, roczną albo plik świąt. Plik powstaje w folderze `RUTYNY` obok planu, z przykładem na dole. Zadania wpisuj nad linią `---`.
-3. **Rozpisz miesiąc:** wszystkie dni wybranego miesiąca ze świętami, dniami wolnymi, zadaniami z rutyny rocznej i blokiem BEZ DATY.
-4. **Rozpisz rutyny:** zadania z rutyny tygodniowej i miesięcznej w wybranym miesiącu (w bieżącym od dziś). Uruchamiaj ją po każdej zmianie w rutynie tygodniowej lub miesięcznej.
-5. **Rozpisz rok:** pozostałe miesiące roku ze świętami, dniami wolnymi, zadaniami z rutyny rocznej i blokami BEZ DATY. W grudniu proponuje cały następny rok.
-6. **Rozpocznij dzień** (uruchamia się też przy starcie Obsidiana i po zmianie daty): w nowym miesiącu odznacza rutynę miesięczną, w nowym roku roczną i przypomina, jeśli bieżący miesiąc nie ma jeszcze rozpisanych rutyn. Przy starcie otwiera też **Przegląd zaległych dni**, w którym decydujesz, co zrobić z niewykonanymi zadaniami (można to wyłączyć w ustawieniach).
+2. **Rozpisz miesiąc:** wszystkie dni wybranego miesiąca ze świętami, dniami wolnymi, zadaniami z rutyny rocznej i blokiem BEZ DATY.
+3. **Dalej to zależy od tego, czy znasz już swoje rutyny:**
+   - **Znasz je.** Wpisz do rutyn wszystko, co w Twoim życiu się powtarza. Uruchom **Utwórz rutynę** i wybierz rutynę tygodniową, miesięczną, roczną albo plik świąt. Plik powstaje w folderze `RUTYNY` obok planu, z przykładem na dole. Zadania wpisuj nad linią `---`. Potem uruchom **Rozpisz rutyny**, żeby dodać zadania tygodniowe i miesięczne do wybranego miesiąca (w bieżącym od dziś), i uruchamiaj ją po każdej zmianie w tych rutynach. Zadania z rutyny rocznej i święta trafią do planu przez **Rozpisz rok**.
+   - **Dopiero je określasz.** Przejdź od razu do **Rozpisz rok**: wtyczka rozpisze pozostałe miesiące roku (w grudniu cały następny rok), więc już teraz możesz przydzielać im to, co chcesz zrobić w tym roku, np. zaplanować wakacje albo zarezerwować loty i hotel. Rutyny dopiszesz później, gdy je poznasz.
+4. **Rozpocznij dzień** (uruchamia się też przy starcie Obsidiana i po zmianie daty): w nowym miesiącu odznacza rutynę miesięczną, w nowym roku roczną i przypomina, jeśli bieżący miesiąc nie ma jeszcze rozpisanych rutyn. Przy starcie otwiera też **Przegląd zaległych dni**, w którym decydujesz, co zrobić z niewykonanymi zadaniami (można to wyłączyć w ustawieniach).
 
 Nic nie trafia do planu bez komendy: to Ty decydujesz, kiedy rozpisać miesiąc i jego rutyny. **Cofnij ostatnie rozpisanie** wycofuje ostatnią komendę.
 
