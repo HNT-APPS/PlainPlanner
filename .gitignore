@@ -16,3 +16,6 @@ node_modules/
 # Local test vault
 TEST/
 TEST-BRAT/
+
+# Screenshots from the directory review (private)
+REVIEW/

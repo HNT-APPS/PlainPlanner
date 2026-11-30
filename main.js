@@ -19,7 +19,7 @@
 let obsidian = null;
 try {
   obsidian = require('obsidian');
-} catch (_e) {
+} catch {
   obsidian = null;
 }
 
@@ -2423,7 +2423,7 @@ if (obsidian) {
       try {
         if (!(await adapter.exists(this.hotkeysPath()))) return {};
         return JSON.parse(await adapter.read(this.hotkeysPath())) || {};
-      } catch (_e) {
+      } catch {
         return {};
       }
     }
@@ -2433,7 +2433,7 @@ if (obsidian) {
       try {
         const st = await this.app.vault.adapter.stat(this.hotkeysPath());
         mtime = st ? st.mtime : 0;
-      } catch (_e) {
+      } catch {
         mtime = 0;
       }
       if (this.hotkeysMtime === undefined) this.hotkeysMtime = mtime;
